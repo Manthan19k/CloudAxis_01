@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from typing import List, Optional
 
@@ -19,9 +19,9 @@ class MonitoringRepository(BaseRepository):
         return list(result.scalars().all())
 
     async def list_recent(self, *, hours: int = 24, skip: int = 0, limit: int = 100) -> List[MetricSample]:
-        from datetime import datetime, timedelta
+        from datetime import datetime, timezone, timedelta
         
-        since = datetime.utcnow() - timedelta(hours=hours)
+        since = datetime.now(timezone.utc) - timedelta(hours=hours)
         stmt = (
             select(MetricSample)
             .where(MetricSample.recorded_at >= since)

@@ -57,6 +57,6 @@ class RefreshToken(Base):
     token: Mapped[str] = Column(Text, unique=True, nullable=False, index=True)
     user_id: Mapped[int] = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     expires_at: Mapped[dt.datetime] = Column(DateTime(timezone=True), nullable=False)
-    created_at: Mapped[dt.datetime] = Column(DateTime(timezone=True), default=dt.datetime.utcnow, nullable=False)
+    created_at: Mapped[dt.datetime] = Column(DateTime(timezone=True), default=lambda: dt.datetime.now(dt.timezone.utc), nullable=False)
 
     user: Mapped["User"] = relationship("User", back_populates="refresh_tokens")

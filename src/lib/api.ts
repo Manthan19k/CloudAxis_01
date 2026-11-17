@@ -1,7 +1,8 @@
 export type { User, Role } from "./auth";
 import type { User } from "./auth";
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api/v1";
+const API_BASE_URL =
+  (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) || "/api/v1";
 
 export interface TokenPair {
   access_token: string;
@@ -154,9 +155,11 @@ class ApiClient {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
     };
-    const token = localStorage.getItem("cloudaxis-access-token");
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
+    if (typeof localStorage !== "undefined") {
+      const token = localStorage.getItem("cloudaxis-access-token");
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
+      }
     }
     return headers;
   }
@@ -176,7 +179,7 @@ class ApiClient {
       const message = error.detail || error.message || "An error occurred";
 
       // If unauthorized on protected routes (not login attempt), clear stored tokens
-      if (response.status === 401 && path !== "/auth/login") {
+      if (response.status === 401 && path !== "/auth/login" && typeof localStorage !== "undefined") {
         localStorage.removeItem("cloudaxis-access-token");
         localStorage.removeItem("cloudaxis-user");
         localStorage.removeItem("cloudaxis-refresh-token");

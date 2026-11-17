@@ -16,6 +16,15 @@ class HealthResponse(BaseModel):
     database: str = "unknown"
 
 
+class DbHealthResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+    status: str = "ok"
+    database: str
+    latency_ms: float
+    dialect: str
+
+
 class DashboardSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 

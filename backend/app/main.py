@@ -9,6 +9,7 @@ from app.core.config import get_settings
 
 settings = get_settings()
 from app.core.exceptions import register_exception_handlers
+from app.core.logging import StructuredLoggingMiddleware
 from app.api import auth, health, dashboard, servers, vms, storage, network, alerts, monitoring, inventory, users
 
 
@@ -61,7 +62,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Set up CORS
+# Set up CORS and structured logging
+app.add_middleware(StructuredLoggingMiddleware)
+
 if settings.BACKEND_CORS_ORIGINS:
     app.add_middleware(
         CORSMiddleware,
@@ -74,7 +77,10 @@ if settings.BACKEND_CORS_ORIGINS:
 # Register exception handlers
 register_exception_handlers(app)
 
-# Include API routers
+# Include root health checks (probes)
+app.include_router(health.router)
+
+# Include API v1 routers
 app.include_router(auth.router, prefix=settings.API_V1_STR)
 app.include_router(health.router, prefix=settings.API_V1_STR)
 app.include_router(dashboard.router, prefix=settings.API_V1_STR)

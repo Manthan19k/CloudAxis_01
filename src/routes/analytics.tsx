@@ -68,14 +68,14 @@ function Analytics() {
   const avgCpu =
     servers.length > 0
       ? Math.round(servers.reduce((sum, s) => sum + (s.cpu ?? 0), 0) / servers.length)
-      : 50;
+      : 0;
   const avgMem =
     servers.length > 0
       ? Math.round(servers.reduce((sum, s) => sum + (s.memory ?? 0), 0) / servers.length)
-      : 55;
+      : 0;
   const totalCap = datastores.reduce((sum, d) => sum + (d.capacityTB || 0), 0);
   const totalUsed = datastores.reduce((sum, d) => sum + (d.usedTB || 0), 0);
-  const avgStorage = totalCap > 0 ? Math.round((totalUsed / totalCap) * 100) : 40;
+  const avgStorage = totalCap > 0 ? Math.round((totalUsed / totalCap) * 100) : 0;
 
   // Use the 24h baseline derived from live servers & storage
   const trend = seriesTimeline(24, avgCpu, 15, avgMem);
@@ -138,7 +138,15 @@ function Analytics() {
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           <Card>
-            <div className="mb-2 text-sm font-semibold">Infrastructure trend (24h)</div>
+            <div className="mb-1 flex items-center justify-between">
+              <div className="text-sm font-semibold">Infrastructure trend (24h)</div>
+              <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-500">
+                SIMULATED BASELINE
+              </span>
+            </div>
+            <p className="mb-2 text-xs text-muted-foreground">
+              24-hour timeline synthesized from current fleet averages. Long-term time-series store integration pending.
+            </p>
             <div className="h-64">
               <ResponsiveContainer>
                 <LineChart data={trend}>
@@ -172,7 +180,15 @@ function Analytics() {
           </Card>
 
           <Card>
-            <div className="mb-2 text-sm font-semibold">12-month capacity forecast</div>
+            <div className="mb-1 flex items-center justify-between">
+              <div className="text-sm font-semibold">12-month capacity forecast</div>
+              <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-500">
+                PROJECTED MODEL
+              </span>
+            </div>
+            <p className="mb-2 text-xs text-muted-foreground">
+              Linear growth projection model calculated from current resource run-rates.
+            </p>
             <div className="h-64">
               <ResponsiveContainer>
                 <AreaChart data={forecast}>
@@ -216,9 +232,17 @@ function Analytics() {
           </Card>
 
           <Card className="lg:col-span-2">
-            <div className="mb-2 text-sm font-semibold">
-              Performance comparison — top 12 servers
+            <div className="mb-1 flex items-center justify-between">
+              <div className="text-sm font-semibold">
+                Performance comparison — top 12 servers
+              </div>
+              <span className="inline-flex items-center rounded-full border border-success/30 bg-success/10 px-2 py-0.5 text-[10px] font-medium text-success">
+                LIVE INVENTORY
+              </span>
             </div>
+            <p className="mb-2 text-xs text-muted-foreground">
+              Current real-time resource utilization by host server from database.
+            </p>
             <div className="h-72">
               {topServers.length === 0 ? (
                 <div className="flex h-full items-center justify-center text-sm text-muted-foreground">

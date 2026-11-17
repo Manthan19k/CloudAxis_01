@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import datetime as dt
 import random
@@ -425,7 +425,7 @@ class SeedService:
                 "severity": "critical",
                     "title": "Database Server High CPU Usage",
                     "source": "SRV-1001",
-                    "triggered_at": dt.datetime.utcnow() - dt.timedelta(minutes=10),
+                    "triggered_at": dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=10),
                     "acknowledged": False,
                     "resolved": False,
                     "assignee": "Jane Engineer"
@@ -435,7 +435,7 @@ class SeedService:
                     "severity": "warning",
                 "title": "Storage Utilization Warning",
                     "source": "DS-3002",
-                    "triggered_at": dt.datetime.utcnow() - dt.timedelta(hours=2),
+                    "triggered_at": dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=2),
                     "acknowledged": True,
                     "resolved": False,
                     "assignee": "Bob Manager"
@@ -445,7 +445,7 @@ class SeedService:
                     "severity": "info",
                     "title": "Network Link Flapping",
                 "source": "NET-4002",
-                    "triggered_at": dt.datetime.utcnow() - dt.timedelta(days=1),
+                    "triggered_at": dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1),
                     "acknowledged": True,
                     "resolved": True,
                     "assignee": "Jane Engineer"
@@ -471,7 +471,7 @@ class SeedService:
         all_devices.extend([d.dev_id for d in network_devices])
 
         # Generate metrics for the last 24 hours
-        now = dt.datetime.utcnow()
+        now = dt.datetime.now(dt.timezone.utc)
         metrics_to_create = []
 
         for device_id in all_devices[:10]:  # Limit to first 10 devices

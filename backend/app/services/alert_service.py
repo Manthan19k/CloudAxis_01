@@ -1,5 +1,6 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
+import datetime as dt
 from typing import List, Optional
 
 from app.models.alert import Alert
@@ -24,7 +25,10 @@ class AlertService:
         return None
 
     async def create_alert(self, alert_data: AlertCreate) -> AlertOut:
-        alert = Alert(**alert_data.model_dump())
+        data = alert_data.model_dump()
+        if not data.get("triggered_at"):
+            data["triggered_at"] = dt.datetime.now(dt.timezone.utc)
+        alert = Alert(**data)
         created = await self.alert_repo.create(alert)
         return AlertOut.model_validate(created)
 

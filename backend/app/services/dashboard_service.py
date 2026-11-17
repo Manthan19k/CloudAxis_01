@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import datetime as dt
 from typing import List, Optional
@@ -93,7 +93,7 @@ class DashboardService:
     async def get_capacity_forecast(self) -> CapacityForecastResponse:
         # Generate mock forecast data for next 12 months
         forecast_points = []
-        base_date = dt.datetime.utcnow()
+        base_date = dt.datetime.now(dt.timezone.utc)
         
         for i in range(12):
             point_date = base_date + dt.timedelta(days=30*i)

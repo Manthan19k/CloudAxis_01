@@ -4,6 +4,7 @@ import { Card, PageHeader } from "@/components/app/primitives";
 import { useQuery } from "@tanstack/react-query";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { monitoringApi, serversApi, networkApi, storageApi, MetricSample } from "@/lib/api";
+import { evaluateTelemetryFreshness } from "@/lib/telemetry";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertCircle, Cpu, HardDrive, MemoryStick, Network, RefreshCw } from "lucide-react";
 
@@ -67,21 +68,21 @@ function Monitoring() {
   const avgServerCpu =
     servers.length > 0
       ? Math.round(servers.reduce((sum, s) => sum + (s.cpu ?? 0), 0) / servers.length)
-      : 45;
+      : 0;
   const avgServerMem =
     servers.length > 0
       ? Math.round(servers.reduce((sum, s) => sum + (s.memory ?? 0), 0) / servers.length)
-      : 55;
+      : 0;
   const avgNetThroughput =
     networkDevices.length > 0
       ? Math.round(
           networkDevices.reduce((sum, d) => sum + (d.throughputGbps ?? 0), 0) /
             networkDevices.length,
         )
-      : 30;
+      : 0;
   const totalCap = datastores.reduce((sum, d) => sum + (d.capacityTB || 0), 0);
   const totalUsed = datastores.reduce((sum, d) => sum + (d.usedTB || 0), 0);
-  const avgStoragePct = totalCap > 0 ? Math.round((totalUsed / totalCap) * 100) : 40;
+  const avgStoragePct = totalCap > 0 ? Math.round((totalUsed / totalCap) * 100) : 0;
 
   // Transform backend metric samples into timeline points
   const rawSamples = samples || [];
@@ -106,7 +107,7 @@ function Monitoring() {
   }
 
   // Sort grouped entries chronologically
-  let chartData: TimelinePoint[] = Array.from(grouped.entries())
+  const chartData: TimelinePoint[] = Array.from(grouped.entries())
     .sort((a, b) => a[1].time.getTime() - b[1].time.getTime())
     .map(([t, { cpuList, memList }]) => {
       const cpu =
@@ -126,23 +127,8 @@ function Monitoring() {
       };
     });
 
-  // If insufficient sample points exist, generate a structured 12-point baseline
-  if (chartData.length < 5) {
-    const now = new Date();
-    chartData = Array.from({ length: 12 }).map((_, i) => {
-      const pointTime = new Date(now.getTime() - (11 - i) * 60 * 60 * 1000);
-      const t = pointTime.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      return {
-        t,
-        cpu: avgServerCpu,
-        memory: avgServerMem,
-        network: avgNetThroughput,
-        storage: avgStoragePct,
-      };
-    });
-  }
-
-  const latest = chartData[chartData.length - 1];
+  const latest = chartData.length > 0 ? chartData[chartData.length - 1] : undefined;
+  const freshness = evaluateTelemetryFreshness(rawSamples, isLoading, isErrorSamples);
 
   return (
     <>
@@ -150,15 +136,39 @@ function Monitoring() {
         eyebrow="Operations"
         title="Real-time Monitoring"
         subtitle={
-          isLoading
+          freshness.status === "loading"
             ? "Loading telemetry…"
+            : freshness.status === "error"
+            ? "Telemetry stream disconnected — failed to reach metric service"
+            : freshness.status === "empty"
+            ? "Telemetry collector in standby — no samples recorded"
+            : freshness.status === "stale"
+            ? `Historical telemetry stream — last sample received at ${freshness.formattedLastTime}`
             : "Live telemetry stream — synchronized with backend metrics"
         }
         actions={
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs">
-              <span className="h-1.5 w-1.5 rounded-full bg-success pulse-dot" /> Live
-            </span>
+            {freshness.status === "loading" ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground">
+                <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground" /> Connecting
+              </span>
+            ) : freshness.status === "error" ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
+                <span className="h-1.5 w-1.5 rounded-full bg-destructive" /> Disconnected
+              </span>
+            ) : freshness.status === "empty" ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" /> No Telemetry
+              </span>
+            ) : freshness.status === "stale" ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-500">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" /> Stale (last: {freshness.formattedLastTime})
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs">
+                <span className="h-1.5 w-1.5 rounded-full bg-success pulse-dot" /> Live ({chartData.length} pts)
+              </span>
+            )}
             <button
               onClick={() => refetch()}
               className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground"
@@ -198,8 +208,41 @@ function Monitoring() {
             <RefreshCw className="h-3.5 w-3.5" /> Try again
           </button>
         </div>
+      ) : chartData.length === 0 ? (
+        <Card className="flex flex-col items-center justify-center p-12 text-center">
+          <div className="mb-4 grid h-12 w-12 place-items-center rounded-full bg-secondary text-muted-foreground">
+            <Cpu className="h-6 w-6" />
+          </div>
+          <h3 className="text-base font-semibold">No telemetry samples available</h3>
+          <p className="mt-1.5 max-w-md text-xs text-muted-foreground">
+            No metric samples have been ingested within the observation window. Infrastructure devices may be offline, metric collection daemon may be uninitialized, or telemetry has not yet been submitted.
+          </p>
+          <button
+            onClick={() => refetch()}
+            className="mt-5 inline-flex items-center gap-2 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+          >
+            <RefreshCw className="h-3.5 w-3.5" /> Refresh stream
+          </button>
+        </Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <>
+          {freshness.status === "stale" && (
+            <div className="mb-4 flex items-center justify-between rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-2.5 text-xs text-amber-500">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>
+                  Telemetry stream is stale. Showing historical measurements up to {freshness.formattedLastTime}. Metrics have not updated in over 15 minutes.
+                </span>
+              </div>
+              <button
+                onClick={() => refetch()}
+                className="inline-flex items-center gap-1 rounded border border-amber-500/30 px-2 py-1 text-[11px] font-medium hover:bg-amber-500/10"
+              >
+                <RefreshCw className="h-3 w-3" /> Check for updates
+              </button>
+            </div>
+          )}
+          <div className="grid gap-4 md:grid-cols-2">
           {[
             { key: "cpu", label: "CPU utilization", icon: Cpu, color: "var(--color-info)" },
             {
@@ -278,6 +321,7 @@ function Monitoring() {
             );
           })}
         </div>
+        </>
       )}
     </>
   );
