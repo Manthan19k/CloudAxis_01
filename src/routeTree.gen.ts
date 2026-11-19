@@ -30,6 +30,7 @@ import { Route as InfrastructureStorageRouteImport } from './routes/infrastructu
 import { Route as InfrastructureServersRouteImport } from './routes/infrastructure.servers'
 import { Route as InfrastructureNetworkRouteImport } from './routes/infrastructure.network'
 import { Route as InfrastructureMapRouteImport } from './routes/infrastructure.map'
+import { Route as InfrastructureConnectionsRouteImport } from './routes/infrastructure.connections'
 
 const UsersRoute = UsersRouteImport.update({
   id: '/users',
@@ -136,6 +137,11 @@ const InfrastructureMapRoute = InfrastructureMapRouteImport.update({
   path: '/infrastructure/map',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InfrastructureConnectionsRoute = InfrastructureConnectionsRouteImport.update({
+  id: '/infrastructure/connections',
+  path: '/infrastructure/connections',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -154,6 +160,7 @@ export interface FileRoutesByFullPath {
   '/roles': typeof RolesRoute
   '/settings': typeof SettingsRoute
   '/users': typeof UsersRoute
+  '/infrastructure/connections': typeof InfrastructureConnectionsRoute
   '/infrastructure/map': typeof InfrastructureMapRoute
   '/infrastructure/network': typeof InfrastructureNetworkRoute
   '/infrastructure/servers': typeof InfrastructureServersRoute
@@ -177,6 +184,7 @@ export interface FileRoutesByTo {
   '/roles': typeof RolesRoute
   '/settings': typeof SettingsRoute
   '/users': typeof UsersRoute
+  '/infrastructure/connections': typeof InfrastructureConnectionsRoute
   '/infrastructure/map': typeof InfrastructureMapRoute
   '/infrastructure/network': typeof InfrastructureNetworkRoute
   '/infrastructure/servers': typeof InfrastructureServersRoute
@@ -201,6 +209,7 @@ export interface FileRoutesById {
   '/roles': typeof RolesRoute
   '/settings': typeof SettingsRoute
   '/users': typeof UsersRoute
+  '/infrastructure/connections': typeof InfrastructureConnectionsRoute
   '/infrastructure/map': typeof InfrastructureMapRoute
   '/infrastructure/network': typeof InfrastructureNetworkRoute
   '/infrastructure/servers': typeof InfrastructureServersRoute
@@ -226,6 +235,7 @@ export interface FileRouteTypes {
     | '/roles'
     | '/settings'
     | '/users'
+    | '/infrastructure/connections'
     | '/infrastructure/map'
     | '/infrastructure/network'
     | '/infrastructure/servers'
@@ -249,6 +259,7 @@ export interface FileRouteTypes {
     | '/roles'
     | '/settings'
     | '/users'
+    | '/infrastructure/connections'
     | '/infrastructure/map'
     | '/infrastructure/network'
     | '/infrastructure/servers'
@@ -272,6 +283,7 @@ export interface FileRouteTypes {
     | '/roles'
     | '/settings'
     | '/users'
+    | '/infrastructure/connections'
     | '/infrastructure/map'
     | '/infrastructure/network'
     | '/infrastructure/servers'
@@ -296,6 +308,7 @@ export interface RootRouteChildren {
   RolesRoute: typeof RolesRoute
   SettingsRoute: typeof SettingsRoute
   UsersRoute: typeof UsersRoute
+  InfrastructureConnectionsRoute: typeof InfrastructureConnectionsRoute
   InfrastructureMapRoute: typeof InfrastructureMapRoute
   InfrastructureNetworkRoute: typeof InfrastructureNetworkRoute
   InfrastructureServersRoute: typeof InfrastructureServersRoute
@@ -445,6 +458,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InfrastructureNetworkRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/infrastructure/connections': {
+      id: '/infrastructure/connections'
+      path: '/infrastructure/connections'
+      fullPath: '/infrastructure/connections'
+      preLoaderRoute: typeof InfrastructureConnectionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/infrastructure/map': {
       id: '/infrastructure/map'
       path: '/infrastructure/map'
@@ -472,6 +492,7 @@ const rootRouteChildren: RootRouteChildren = {
   RolesRoute: RolesRoute,
   SettingsRoute: SettingsRoute,
   UsersRoute: UsersRoute,
+  InfrastructureConnectionsRoute: InfrastructureConnectionsRoute,
   InfrastructureMapRoute: InfrastructureMapRoute,
   InfrastructureNetworkRoute: InfrastructureNetworkRoute,
   InfrastructureServersRoute: InfrastructureServersRoute,

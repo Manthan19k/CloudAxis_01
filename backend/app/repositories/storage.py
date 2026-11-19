@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from typing import List, Optional
 
@@ -14,6 +14,11 @@ class StorageRepository(BaseRepository):
 
     async def get_by_ds_id(self, ds_id: str) -> Optional[Datastore]:
         stmt: Select = select(Datastore).where(Datastore.ds_id == ds_id)
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def get_by_provider_resource_id(self, provider_res_id: str) -> Optional[Datastore]:
+        stmt = select(Datastore).where(Datastore.provider_resource_id == provider_res_id)
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 

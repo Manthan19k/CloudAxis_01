@@ -10,7 +10,7 @@ from app.core.config import get_settings
 settings = get_settings()
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import StructuredLoggingMiddleware
-from app.api import auth, health, dashboard, servers, vms, storage, network, alerts, monitoring, inventory, users
+from app.api import auth, health, dashboard, servers, vms, storage, network, alerts, monitoring, inventory, users, connections
 
 
 @asynccontextmanager
@@ -92,6 +92,7 @@ app.include_router(alerts.router, prefix=settings.API_V1_STR)
 app.include_router(monitoring.router, prefix=settings.API_V1_STR)
 app.include_router(inventory.router, prefix=settings.API_V1_STR)
 app.include_router(users.router, prefix=settings.API_V1_STR)
+app.include_router(connections.router, prefix=settings.API_V1_STR)
 
 
 @app.get("/")

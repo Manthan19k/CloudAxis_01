@@ -1,11 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/app/shell";
 import { Card, PageHeader } from "@/components/app/primitives";
-import { dashboardApi, serversApi, storageApi, Server } from "@/lib/api";
+import { dashboardApi, monitoringApi, serversApi, storageApi, Server } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AlertCircle, RefreshCw } from "lucide-react";
-import { seriesTimeline } from "@/lib/mock-data";
+import { AlertCircle, Activity, RefreshCw } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -58,27 +57,29 @@ function Analytics() {
     queryFn: () => storageApi.list(),
   });
 
-  const isLoading = isLoadingForecast || isLoadingServers || isLoadingStorage;
+  const {
+    data: timelineData,
+    isLoading: isLoadingTimeline,
+    refetch: refetchTimeline,
+  } = useQuery({
+    queryKey: ["monitoring", "timeline", 24],
+    queryFn: () => monitoringApi.getTimeline(24),
+  });
+
+  const { data: historyData } = useQuery({
+    queryKey: ["monitoring", "history", 24],
+    queryFn: () => monitoringApi.getHistory(24),
+  });
+
+  const isLoading = isLoadingForecast || isLoadingServers || isLoadingStorage || isLoadingTimeline;
   const isError = isErrorForecast || isErrorServers;
   const error = errorForecast || errorServers;
 
   const servers: Server[] = serversData?.items || [];
   const datastores = storageData?.items || [];
 
-  const avgCpu =
-    servers.length > 0
-      ? Math.round(servers.reduce((sum, s) => sum + (s.cpu ?? 0), 0) / servers.length)
-      : 0;
-  const avgMem =
-    servers.length > 0
-      ? Math.round(servers.reduce((sum, s) => sum + (s.memory ?? 0), 0) / servers.length)
-      : 0;
-  const totalCap = datastores.reduce((sum, d) => sum + (d.capacityTB || 0), 0);
-  const totalUsed = datastores.reduce((sum, d) => sum + (d.usedTB || 0), 0);
-  const avgStorage = totalCap > 0 ? Math.round((totalUsed / totalCap) * 100) : 0;
-
-  // Use the 24h baseline derived from live servers & storage
-  const trend = seriesTimeline(24, avgCpu, 15, avgMem);
+  const realTrend = timelineData?.points || [];
+  const hasRealData = timelineData?.hasData && realTrend.length > 0;
 
   // Directly map the live 12-month capacity forecast from backend
   const forecast = (forecastData?.forecast || []).map((pt) => ({
@@ -99,7 +100,7 @@ function Analytics() {
         subtitle={
           isLoading
             ? "Loading analytics…"
-            : "Trends, capacity planning, and performance comparisons."
+            : "Live infrastructure metrics, trends, and capacity forecasts."
         }
       />
 
@@ -129,6 +130,7 @@ function Analytics() {
             onClick={() => {
               refetchForecast();
               refetchServers();
+              refetchTimeline();
             }}
             className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
           >
@@ -137,57 +139,88 @@ function Analytics() {
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
+          {/* Historical Telemetry Trend Card */}
           <Card>
             <div className="mb-1 flex items-center justify-between">
-              <div className="text-sm font-semibold">Infrastructure trend (24h)</div>
-              <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-500">
-                SIMULATED BASELINE
-              </span>
+              <div className="text-sm font-semibold">Infrastructure Telemetry Trend (24h)</div>
+              {hasRealData ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-500">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  LIVE TELEMETRY
+                </span>
+              ) : (
+                <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-500">
+                  NO HISTORICAL DATA
+                </span>
+              )}
             </div>
             <p className="mb-2 text-xs text-muted-foreground">
-              24-hour timeline synthesized from current fleet averages. Long-term time-series store integration pending.
+              {hasRealData
+                ? `Actual measurements aggregated from persisted telemetry (${timelineData?.provenance || "Infrastructure Provider"}).`
+                : "No historical metrics recorded for this 24-hour window. Telemetry graphs populate as provider synchronization executes."}
             </p>
             <div className="h-64">
-              <ResponsiveContainer>
-                <LineChart data={trend}>
-                  <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" />
-                  <XAxis dataKey="t" stroke="var(--color-muted-foreground)" fontSize={10} />
-                  <YAxis stroke="var(--color-muted-foreground)" fontSize={10} />
-                  <Tooltip
-                    contentStyle={{
-                      background: "var(--color-popover)",
-                      border: "1px solid var(--color-border)",
-                      borderRadius: 12,
-                    }}
-                  />
-                  <Legend />
-                  <Line dataKey="cpu" stroke="var(--color-info)" dot={false} strokeWidth={2} />
-                  <Line
-                    dataKey="memory"
-                    stroke="var(--color-success)"
-                    dot={false}
-                    strokeWidth={2}
-                  />
-                  <Line
-                    dataKey="storage"
-                    stroke="var(--color-accent)"
-                    dot={false}
-                    strokeWidth={2}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
+              {hasRealData ? (
+                <ResponsiveContainer>
+                  <LineChart data={realTrend}>
+                    <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" />
+                    <XAxis dataKey="t" stroke="var(--color-muted-foreground)" fontSize={10} />
+                    <YAxis stroke="var(--color-muted-foreground)" fontSize={10} unit="%" />
+                    <Tooltip
+                      contentStyle={{
+                        background: "var(--color-popover)",
+                        border: "1px solid var(--color-border)",
+                        borderRadius: 12,
+                      }}
+                    />
+                    <Legend />
+                    <Line
+                      dataKey="cpu"
+                      name="CPU Util %"
+                      stroke="var(--color-info)"
+                      dot={false}
+                      strokeWidth={2}
+                    />
+                    <Line
+                      dataKey="memory"
+                      name="Memory Util %"
+                      stroke="var(--color-success)"
+                      dot={false}
+                      strokeWidth={2}
+                    />
+                    <Line
+                      dataKey="storage"
+                      name="Storage Util %"
+                      stroke="var(--color-accent)"
+                      dot={false}
+                      strokeWidth={2}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="flex h-full flex-col items-center justify-center rounded-xl border border-dashed border-border p-6 text-center">
+                  <Activity className="h-8 w-8 text-muted-foreground/40" />
+                  <p className="mt-2 text-xs font-medium text-muted-foreground">
+                    Awaiting historical telemetry collection
+                  </p>
+                  <p className="mt-1 text-[11px] text-muted-foreground/70">
+                    Connect an infrastructure provider (e.g. VMware vSphere) to stream live telemetry.
+                  </p>
+                </div>
+              )}
             </div>
           </Card>
 
+          {/* 12-Month Capacity Forecast Card */}
           <Card>
             <div className="mb-1 flex items-center justify-between">
-              <div className="text-sm font-semibold">12-month capacity forecast</div>
-              <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-500">
-                PROJECTED MODEL
+              <div className="text-sm font-semibold">12-Month Capacity Forecast</div>
+              <span className="inline-flex items-center rounded-full border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 text-[10px] font-medium text-blue-500">
+                CAPACITY MODEL
               </span>
             </div>
             <p className="mb-2 text-xs text-muted-foreground">
-              Linear growth projection model calculated from current resource run-rates.
+              Run-rate capacity growth model projected from current resource allocation.
             </p>
             <div className="h-64">
               <ResponsiveContainer>
@@ -215,6 +248,7 @@ function Analytics() {
                   <Area
                     type="monotone"
                     dataKey="servers"
+                    name="Physical Hosts"
                     stroke="var(--color-info)"
                     fill="url(#f-s)"
                     strokeWidth={2}
@@ -222,6 +256,7 @@ function Analytics() {
                   <Area
                     type="monotone"
                     dataKey="vms"
+                    name="Virtual Machines"
                     stroke="var(--color-accent)"
                     fill="url(#f-v)"
                     strokeWidth={2}
@@ -231,17 +266,18 @@ function Analytics() {
             </div>
           </Card>
 
+          {/* Performance Comparison Top 12 Servers */}
           <Card className="lg:col-span-2">
             <div className="mb-1 flex items-center justify-between">
               <div className="text-sm font-semibold">
-                Performance comparison — top 12 servers
+                Host Performance Comparison — Top 12 Servers
               </div>
               <span className="inline-flex items-center rounded-full border border-success/30 bg-success/10 px-2 py-0.5 text-[10px] font-medium text-success">
                 LIVE INVENTORY
               </span>
             </div>
             <p className="mb-2 text-xs text-muted-foreground">
-              Current real-time resource utilization by host server from database.
+              Real-time resource utilization by host server from database.
             </p>
             <div className="h-72">
               {topServers.length === 0 ? (
@@ -260,7 +296,7 @@ function Analytics() {
                       textAnchor="end"
                       height={80}
                     />
-                    <YAxis stroke="var(--color-muted-foreground)" fontSize={10} />
+                    <YAxis stroke="var(--color-muted-foreground)" fontSize={10} unit="%" />
                     <Tooltip
                       contentStyle={{
                         background: "var(--color-popover)",

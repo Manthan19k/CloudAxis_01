@@ -1,8 +1,9 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
+import datetime as dt
 from typing import List, Optional
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.alert import Alert
@@ -14,6 +15,14 @@ class AlertRepository(BaseRepository):
 
     async def get_by_alert_id(self, alert_id: str) -> Optional[Alert]:
         stmt: Select = select(Alert).where(Alert.alert_id == alert_id)
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def get_active_by_dedup_key(self, dedup_key: str) -> Optional[Alert]:
+        """Find an un-resolved alert matching the deduplication key."""
+        stmt = select(Alert).where(
+            and_(Alert.dedup_key == dedup_key, Alert.resolved == False)
+        )
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
@@ -32,3 +41,12 @@ class AlertRepository(BaseRepository):
         )
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
+
+    async def resolve_by_dedup_key(self, dedup_key: str) -> Optional[Alert]:
+        """Auto-resolve an active alert matching the deduplication key upon condition recovery."""
+        alert = await self.get_active_by_dedup_key(dedup_key)
+        if alert:
+            alert.resolved = True
+            alert.resolved_at = dt.datetime.now(dt.timezone.utc)
+            return await self.update(alert)
+        return None

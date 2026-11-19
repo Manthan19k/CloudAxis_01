@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from typing import List, Optional
 
@@ -17,6 +17,11 @@ class VMRepository(BaseRepository):
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def get_by_provider_resource_id(self, provider_res_id: str) -> Optional[VirtualMachine]:
+        stmt = select(VirtualMachine).where(VirtualMachine.provider_resource_id == provider_res_id)
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
     async def list_vms(self, *, skip: int = 0, limit: int = 100) -> List[VirtualMachine]:
         stmt = select(VirtualMachine).order_by(VirtualMachine.id).offset(skip).limit(limit)
         result = await self.session.execute(stmt)
@@ -25,7 +30,7 @@ class VMRepository(BaseRepository):
     async def list_by_server(self, server_id: int, *, skip: int = 0, limit: int = 100) -> List[VirtualMachine]:
         stmt = (
             select(VirtualMachine)
-            .where(VirtualMachine.physical_server_id == server_id)
+            .where(VirtualMachine.host_id == server_id)
             .order_by(VirtualMachine.id)
             .offset(skip)
             .limit(limit)

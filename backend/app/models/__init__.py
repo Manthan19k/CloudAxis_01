@@ -10,6 +10,7 @@ from app.models.network import NetworkDevice
 from app.models.alert import Alert, AlertSeverity
 from app.models.monitoring import MetricSample
 from app.models.inventory import InventoryItem, InventoryCategory, InventoryStatus
+from app.models.connection import InfrastructureConnection, ProviderType, ConnectionStatus
 
 __all__ = [
     "Base",
@@ -30,4 +31,7 @@ __all__ = [
     "InventoryItem",
     "InventoryCategory",
     "InventoryStatus",
+    "InfrastructureConnection",
+    "ProviderType",
+    "ConnectionStatus",
 ]

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from sqlalchemy import Column, DateTime, Float, Integer, String
+from sqlalchemy import Column, DateTime, Float, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped
 
 from app.core.database import Base
@@ -18,6 +18,18 @@ class MetricSample(Base):
     value: Mapped[float] = Column(Float, nullable=False)
     unit: Mapped[str] = Column(String(16), nullable=True)
     recorded_at: Mapped[dt.datetime] = Column(DateTime(timezone=True), nullable=False, index=True)
+
+    provider: Mapped[str] = Column(String(32), nullable=True, index=True)
+    resource_id: Mapped[str] = Column(String(120), nullable=True, index=True)
+    resource_type: Mapped[str] = Column(String(32), nullable=True, index=True)
+    collected_at: Mapped[dt.datetime] = Column(DateTime(timezone=True), nullable=True)
+    metadata_json: Mapped[str] = Column(Text, nullable=True)
+
+    __table_args__ = (
+        Index("ix_metric_samples_metric_recorded_at", "metric", "recorded_at"),
+        Index("ix_metric_samples_source_recorded_at", "source", "recorded_at"),
+        Index("ix_metric_samples_res_type_res_id", "resource_type", "resource_id"),
+    )
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<MetricSample source={self.source!r} metric={self.metric!r} value={self.value}>"

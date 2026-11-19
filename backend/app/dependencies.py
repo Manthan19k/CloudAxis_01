@@ -10,6 +10,7 @@ from app.core.database import Base, engine, async_session_maker, get_db
 from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.core.security import decode_token
 from app.repositories.alert import AlertRepository
+from app.repositories.connection import ConnectionRepository
 from app.repositories.inventory import InventoryRepository
 from app.repositories.monitoring import MonitoringRepository
 from app.repositories.network import NetworkRepository
@@ -18,6 +19,8 @@ from app.repositories.storage import StorageRepository
 from app.repositories.user import UserRepository
 from app.repositories.vm import VMRepository
 from app.schemas.user import UserOut
+from app.services.connection_service import ConnectionService
+from app.services.telemetry_service import TelemetryIngestionService
 from app.services.user_service import UserService
 
 security = HTTPBearer(auto_error=False)
@@ -131,3 +134,33 @@ def get_monitoring_repo(session: AsyncSession = Depends(get_db_session)) -> Moni
 
 def get_inventory_repo(session: AsyncSession = Depends(get_db_session)) -> InventoryRepository:
     return InventoryRepository(session)
+
+
+def get_connection_repo(session: AsyncSession = Depends(get_db_session)) -> ConnectionRepository:
+    return ConnectionRepository(session)
+
+
+def get_telemetry_service(
+    connection_repo: ConnectionRepository = Depends(get_connection_repo),
+    monitoring_repo: MonitoringRepository = Depends(get_monitoring_repo),
+    server_repo: ServerRepository = Depends(get_server_repo),
+    vm_repo: VMRepository = Depends(get_vm_repo),
+    storage_repo: StorageRepository = Depends(get_storage_repo),
+    alert_repo: AlertRepository = Depends(get_alert_repo),
+) -> TelemetryIngestionService:
+    return TelemetryIngestionService(
+        connection_repo=connection_repo,
+        monitoring_repo=monitoring_repo,
+        server_repo=server_repo,
+        vm_repo=vm_repo,
+        storage_repo=storage_repo,
+        alert_repo=alert_repo,
+    )
+
+
+def get_connection_service(
+    connection_repo: ConnectionRepository = Depends(get_connection_repo),
+    telemetry_service: TelemetryIngestionService = Depends(get_telemetry_service),
+) -> ConnectionService:
+    return ConnectionService(connection_repo=connection_repo, telemetry_service=telemetry_service)
+

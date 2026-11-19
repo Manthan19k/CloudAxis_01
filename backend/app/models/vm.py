@@ -1,7 +1,9 @@
 """Virtual machine model."""
 from __future__ import annotations
 
-from sqlalchemy import Column, Float, ForeignKey, Integer, String
+import datetime as dt
+
+from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, relationship
 
 from app.core.database import Base
@@ -26,6 +28,10 @@ class VirtualMachine(Base):
     owner: Mapped[str] = Column(String(120), nullable=True)
     department: Mapped[str] = Column(String(64), nullable=True)
     snapshots: Mapped[int] = Column(Integer, nullable=False, default=0)
+
+    # Infrastructure provider synchronization
+    provider_resource_id: Mapped[str] = Column(String(120), nullable=True, index=True)
+    last_sync_at: Mapped[dt.datetime] = Column(DateTime(timezone=True), nullable=True)
 
     host_server: Mapped["PhysicalServer"] = relationship("PhysicalServer", back_populates="vms")
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 import datetime as dt
 import enum
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, relationship
 
 from app.core.database import Base
@@ -28,6 +28,12 @@ class Alert(Base):
     acknowledged: Mapped[bool] = Column(Boolean, default=False, nullable=False, server_default="0")
     resolved: Mapped[bool] = Column(Boolean, default=False, nullable=False, server_default="0")
     assignee: Mapped[str] = Column(String(120), nullable=True)
+
+    dedup_key: Mapped[str] = Column(String(120), nullable=True, index=True)
+    metric_name: Mapped[str] = Column(String(64), nullable=True)
+    observed_value: Mapped[float] = Column(Float, nullable=True)
+    threshold_value: Mapped[float] = Column(Float, nullable=True)
+    resolved_at: Mapped[dt.datetime] = Column(DateTime(timezone=True), nullable=True)
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<Alert id={self.alert_id!r} severity={self.severity!r}>"

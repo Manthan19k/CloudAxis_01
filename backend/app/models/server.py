@@ -1,10 +1,11 @@
 """Physical server model."""
 from __future__ import annotations
 
+import datetime as dt
 import enum
 from typing import List
 
-from sqlalchemy import Column, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, relationship
 
 from app.core.database import Base
@@ -36,6 +37,10 @@ class PhysicalServer(Base):
     department: Mapped[str] = Column(String(64), nullable=True)
     vm_count: Mapped[int] = Column(Integer, nullable=False, default=0)
     uptime_days: Mapped[int] = Column(Integer, nullable=False, default=0)
+
+    # Infrastructure provider synchronization
+    provider_resource_id: Mapped[str] = Column(String(120), nullable=True, index=True)
+    last_sync_at: Mapped[dt.datetime] = Column(DateTime(timezone=True), nullable=True)
 
     vms: Mapped[List["VirtualMachine"]] = relationship("VirtualMachine", back_populates="host_server")
 

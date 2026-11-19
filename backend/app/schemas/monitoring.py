@@ -1,8 +1,8 @@
-"""Pydantic schemas for monitoring metrics."""
+"""Pydantic schemas for monitoring metrics and telemetry intelligence."""
 from __future__ import annotations
 
 import datetime as dt
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -15,6 +15,10 @@ class MetricSampleBase(BaseModel):
     value: float
     unit: Optional[str] = None
     recorded_at: Optional[dt.datetime] = Field(default=None, alias="recordedAt")
+    provider: Optional[str] = Field(default=None, max_length=32)
+    resource_id: Optional[str] = Field(default=None, alias="resourceId", max_length=120)
+    resource_type: Optional[str] = Field(default=None, alias="resourceType", max_length=32)
+    collected_at: Optional[dt.datetime] = Field(default=None, alias="collectedAt")
 
 
 class MetricSampleCreate(MetricSampleBase):
@@ -49,3 +53,23 @@ class MetricTimelineResponse(BaseModel):
 
     series: str
     points: List[MetricTimelinePoint]
+    has_data: bool = Field(default=True, alias="hasData")
+    provenance: str = Field(default="live", alias="provenance")
+
+
+class TelemetryStatusResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+    total_samples: int = Field(..., alias="totalSamples")
+    active_connections: int = Field(..., alias="activeConnections")
+    last_ingestion_at: Optional[dt.datetime] = Field(default=None, alias="lastIngestionAt")
+    summary_stats: Dict[str, Any] = Field(default_factory=dict, alias="summaryStats")
+
+
+class HistoricalSummaryResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+    period_hours: int = Field(..., alias="periodHours")
+    stats: Dict[str, Any]
+    has_data: bool = Field(..., alias="hasData")
+    provenance: str

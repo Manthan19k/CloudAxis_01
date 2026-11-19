@@ -25,6 +25,7 @@ const sections = [
       { to: "/infrastructure/storage", icon: HardDrive, label: "Storage" },
       { to: "/infrastructure/network", icon: Network, label: "Networking" },
       { to: "/infrastructure/map", icon: CircuitBoard, label: "Infrastructure Map" },
+      { to: "/infrastructure/connections", icon: Cloud, label: "Connections" },
     ],
   },
   {

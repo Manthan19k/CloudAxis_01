@@ -101,6 +101,19 @@ class Settings(BaseSettings):
     # --- Demo / seeding ----------------------------------------------------
     seed_on_startup: bool = Field(default=False, alias="SEED_ON_STARTUP")
 
+    # --- VMware & Infrastructure Telemetry ---------------------------------
+    vmware_enabled: bool = Field(default=False, alias="VMWARE_ENABLED")
+    vmware_host: str = Field(default="", alias="VMWARE_HOST")
+    vmware_port: int = Field(default=443, alias="VMWARE_PORT")
+    vmware_username: str = Field(default="", alias="VMWARE_USERNAME")
+    vmware_password: str = Field(default="", alias="VMWARE_PASSWORD")
+    vmware_verify_ssl: bool = Field(default=True, alias="VMWARE_VERIFY_SSL")
+    vmware_collection_interval: int = Field(default=60, alias="VMWARE_COLLECTION_INTERVAL")
+    alert_cpu_threshold: float = Field(default=85.0, alias="ALERT_CPU_THRESHOLD")
+    alert_memory_threshold: float = Field(default=90.0, alias="ALERT_MEMORY_THRESHOLD")
+    alert_storage_threshold: float = Field(default=85.0, alias="ALERT_STORAGE_THRESHOLD")
+    telemetry_retention_days: int = Field(default=30, alias="TELEMETRY_RETENTION_DAYS")
+
     @property
     def allowed_origins_list(self) -> List[str]:
         origins = self.BACKEND_CORS_ORIGINS or self.allowed_origins

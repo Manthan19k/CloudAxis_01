@@ -96,6 +96,83 @@ export interface Alert {
   triggeredAt?: string;
   acknowledged: boolean;
   resolved: boolean;
+  dedupKey?: string;
+  metricName?: string;
+  observedValue?: number;
+  thresholdValue?: number;
+  resolvedAt?: string;
+}
+
+export interface InfrastructureConnection {
+  id: number;
+  connectionId: string;
+  providerType: string;
+  name: string;
+  endpoint: string;
+  port: number;
+  username?: string;
+  hasPassword: boolean;
+  verifySsl: boolean;
+  enabled: boolean;
+  status: "connected" | "degraded" | "error" | "disabled" | "configured" | string;
+  lastSyncAt?: string;
+  lastError?: string;
+  lastErrorAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ConnectionTestResult {
+  success: boolean;
+  status: string;
+  message: string;
+  latencyMs: number;
+  providerVersion?: string;
+  hostCount: number;
+  vmCount: number;
+  datastoreCount: number;
+  testedAt: string;
+}
+
+export interface SyncResult {
+  success: boolean;
+  message: string;
+  hostsSynced: number;
+  vmsSynced: number;
+  datastoresSynced: number;
+  metricsCollected: number;
+  metricsPersisted: number;
+  alertsCreated: number;
+  durationMs: number;
+}
+
+export interface TimelinePoint {
+  t: string;
+  cpu?: number | null;
+  memory?: number | null;
+  storage?: number | null;
+  network?: number | null;
+}
+
+export interface TimelineResponse {
+  series: string;
+  points: TimelinePoint[];
+  hasData: boolean;
+  provenance: string;
+}
+
+export interface TelemetryStatus {
+  totalSamples: number;
+  activeConnections: number;
+  lastIngestionAt?: string;
+  summaryStats: Record<string, any>;
+}
+
+export interface HistoricalSummary {
+  periodHours: number;
+  stats: Record<string, any>;
+  hasData: boolean;
+  provenance: string;
 }
 
 export interface InventoryItem {
@@ -325,10 +402,28 @@ export const usersApi = {
   delete: (id: number | string) => api.delete<void>(`/users/${id}`),
 };
 
+export const connectionsApi = {
+  list: (skip = 0, limit = 100) =>
+    api.get<{ items: InfrastructureConnection[]; total: number }>(`/connections/?skip=${skip}&limit=${limit}`),
+  get: (id: number | string) => api.get<InfrastructureConnection>(`/connections/${id}`),
+  create: (body: any) => api.post<InfrastructureConnection>("/connections/", body),
+  update: (id: number | string, body: any) => api.put<InfrastructureConnection>(`/connections/${id}`, body),
+  delete: (id: number | string) => api.delete<void>(`/connections/${id}`),
+  test: (id: number | string) => api.post<ConnectionTestResult>(`/connections/${id}/test`, {}),
+  sync: (id: number | string) => api.post<SyncResult>(`/connections/${id}/sync`, {}),
+};
+
 export const monitoringApi = {
   create: (body: any) => api.post<MetricSample>("/monitoring/", body),
   listByDevice: (deviceId: string, skip = 0, limit = 100) =>
     api.get<MetricSample[]>(`/monitoring/device/${deviceId}?skip=${skip}&limit=${limit}`),
   getRecent: (hours = 24, skip = 0, limit = 100) =>
     api.get<MetricSample[]>(`/monitoring/recent?hours=${hours}&skip=${skip}&limit=${limit}`),
+  querySamples: (params: Record<string, any> = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return api.get<MetricSample[]>(`/monitoring/samples${qs ? `?${qs}` : ""}`);
+  },
+  getTimeline: (hours = 24) => api.get<TimelineResponse>(`/monitoring/timeline?hours=${hours}`),
+  getStatus: () => api.get<TelemetryStatus>("/monitoring/status"),
+  getHistory: (hours = 24) => api.get<HistoricalSummary>(`/monitoring/history?hours=${hours}`),
 };

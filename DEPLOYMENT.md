@@ -5,8 +5,8 @@ This guide describes how to configure, migrate, deploy, and operate CloudAxis in
 > **Current Implementation & Readiness Status**:
 > - **Deployment State**: `LOCAL DEVELOPMENT ENVIRONMENT — NOT YET DEPLOYED TO CLOUD`
 > - **Database Dialect**: SQLite for local development (`backend/cloudaxis.db`); PostgreSQL 15+ configured via `asyncpg` (`CONFIGURED & DOCUMENTED — NOT TESTED AGAINST LIVE POSTGRESQL INSTANCE`).
-> - **Migration Engine**: Alembic configured (`CONFIGURED — INITIAL BASELINE MIGRATION SCRIPT NOT YET GENERATED`).
-> - **Telemetry State**: Real-time operational monitoring synchronized with backend database; long-term time-series store integration pending.
+> - **Migration Engine**: Alembic configured with baseline migration `001_initial_phase7_baseline.py` covering all 11 core and telemetry tables.
+> - **Telemetry State**: Real-time operational monitoring synchronized with backend database; multi-provider integration engine (VMware vSphere REST + Mock provider for validation) with deduplicated alerts and hysteresis.
 
 ---
 
@@ -37,6 +37,15 @@ Ensure the following variables are configured in production:
 | `RATE_LIMIT_ENABLED` | No | `true` | Request rate limiting |
 | `RATE_LIMIT_REQUESTS` | No | `120` | Max requests per rate window |
 | `SEED_ON_STARTUP` | Yes | `false` | Disable startup seeding in production |
+| `CREDENTIALS_SECRET_KEY` | Yes | `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` | Master Fernet key for encrypting provider credentials at rest |
+| `VMWARE_ENABLED` | No | `false` | Enable or disable default VMware vSphere provider integration |
+| `VMWARE_HOST` | Conditional | `vcenter.internal.domain` | vCenter Server hostname or IP address |
+| `VMWARE_PORT` | No | `443` | vCenter HTTPS port |
+| `VMWARE_USER` | Conditional | `cloudaxis-ro@vsphere.local` | Read-only vCenter service account username |
+| `VMWARE_PASSWORD` | Conditional | `ComplexSecurePassword!` | Read-only vCenter service account password |
+| `VMWARE_VERIFY_SSL` | No | `true` | Verify SSL certificates (`false` only with internal self-signed CA) |
+| `VMWARE_TIMEOUT` | No | `30.0` | Timeout in seconds for vSphere REST API requests |
+| `TELEMETRY_INTERVAL_SECONDS` | No | `60` | Polling frequency for the background telemetry ingestion worker |
 
 ---
 
@@ -44,7 +53,7 @@ Ensure the following variables are configured in production:
 
 CloudAxis uses Alembic for declarative schema migrations.
 
-> **Status Notice**: Alembic configuration (`backend/alembic.ini`, `backend/alembic/env.py`) and migration directory structure (`backend/alembic/versions/`) are in place. In the current development environment, schemas are automatically synchronized via SQLAlchemy `Base.metadata.create_all()`. The initial baseline revision script (`backend/alembic/versions/xxxx_initial_schema.py`) is not yet generated and should be generated when targeting the production PostgreSQL database.
+> **Status Notice**: Alembic configuration (`backend/alembic.ini`, `backend/alembic/env.py`) and migration directory structure (`backend/alembic/versions/`) are in place. The initial baseline revision script `backend/alembic/versions/001_initial_phase7_baseline.py` defines all 11 core and telemetry tables. In development environments where tables were created via SQLAlchemy `create_all()`, run `alembic stamp head` to mark current revision, or run `alembic upgrade head` on newly provisioned databases.
 
 ### Running Migrations Online
 ```bash
@@ -52,10 +61,16 @@ cd backend
 alembic upgrade head
 ```
 
-### Generating Initial / New Revision
+### Stamping an Existing Development Database
 ```bash
 cd backend
-alembic revision --autogenerate -m "initial_schema"
+alembic stamp head
+```
+
+### Generating New Revision
+```bash
+cd backend
+alembic revision --autogenerate -m "describe_changes"
 ```
 
 ### Offline Migration SQL Generation
@@ -97,4 +112,82 @@ CloudAxis provides two standard container probes:
 3. **Structured Logging & Sanitization**:
    - Request and response logs record `X-Request-ID` and latency.
    - Sensitive fields (`password`, `token`, `secret`, `authorization`) are automatically masked with `[REDACTED]`.
+
+---
+
+## 6. Telemetry Collection Worker & Daemon Operations
+
+Telemetry ingestion and inventory synchronization run asynchronously in a standalone background worker process (`backend/run_worker.py`).
+
+### Starting the Background Worker
+
+To run continuous polling (default interval 60 seconds):
+```bash
+python backend/run_worker.py --interval 60
+```
+
+To execute a single collection pass (useful for cron jobs or test validation):
+```bash
+python backend/run_worker.py --once
+```
+
+### Production Systemd Unit (`cloudaxis-worker.service`)
+
+```ini
+[Unit]
+Description=CloudAxis Telemetry Ingestion Worker
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=cloudaxis
+WorkingDirectory=/opt/cloudaxis/backend
+EnvironmentFile=/opt/cloudaxis/backend/.env
+ExecStart=/opt/cloudaxis/backend/venv/bin/python run_worker.py --interval 60
+Restart=always
+RestartSec=10
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target
+```
+
+---
+
+## 7. VMware vSphere Integration & Least-Privilege Setup
+
+CloudAxis integrates with VMware vSphere 7.0+ and 8.0+ via the official vSphere REST API (`/api/vcenter/*`).
+
+### Security Posture: Read-Only Guarantee
+
+CloudAxis is strictly an **observability and monitoring tool**. The VMware adapter executes only HTTP `GET` requests against inventory endpoints and does not expose or implement any VM lifecycle, power state, reconfiguration, or deletion operations.
+
+### Creating a Dedicated Read-Only Service Account in vCenter
+
+1. Log in to vSphere Client with an administrative account.
+2. Navigate to **Administration** > **Single Sign-On** > **Users and Groups**.
+3. Select the `vsphere.local` domain and click **Add User**:
+   - Username: `cloudaxis-ro`
+   - Password: `<ComplexPassword>`
+4. Navigate to **Administration** > **Access Control** > **Global Permissions**.
+5. Click **Add** and assign the `cloudaxis-ro@vsphere.local` user the built-in **Read-Only** role.
+   - Ensure **Propagate to children** is checked.
+6. Required granular privileges:
+   - `System.Anonymous`
+   - `System.View`
+   - `System.Read`
+7. **Explicitly Prohibited Privileges**: CloudAxis does NOT need and MUST NOT be granted:
+   - `VirtualMachine.Interact.PowerOff` / `PowerOn` / `Reset`
+   - `VirtualMachine.Config.*`
+   - `Datastore.Delete` / `Datastore.AllocateSpace`
+   - `Host.Config.*`
+
+### Testing vCenter Connectivity
+
+Once configured, administrators can verify connectivity via the CloudAxis Web UI under **Infrastructure** > **Connections**, or using the API:
+```bash
+curl -X POST https://app.cloudaxis.com/api/v1/connections/1/test \
+  -H "Authorization: Bearer <ADMIN_ACCESS_TOKEN>"
+```
 
