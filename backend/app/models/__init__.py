@@ -11,6 +11,7 @@ from app.models.alert import Alert, AlertSeverity
 from app.models.monitoring import MetricSample
 from app.models.inventory import InventoryItem, InventoryCategory, InventoryStatus
 from app.models.connection import InfrastructureConnection, ProviderType, ConnectionStatus
+from app.models.worker_lease import WorkerLease
 
 __all__ = [
     "Base",
@@ -34,4 +35,5 @@ __all__ = [
     "InfrastructureConnection",
     "ProviderType",
     "ConnectionStatus",
+    "WorkerLease",
 ]

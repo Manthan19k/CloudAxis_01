@@ -63,6 +63,7 @@ class Settings(BaseSettings):
 
     # --- Security ----------------------------------------------------------
     secret_key: str = Field(default=DEFAULT_DEV_SECRET, alias="SECRET_KEY")
+    credentials_secret_key: str = Field(default="", alias="CREDENTIALS_SECRET_KEY")
     access_token_expire_minutes: int = Field(default=30, alias="ACCESS_TOKEN_EXPIRE_MINUTES")
     refresh_token_expire_days: int = Field(default=7, alias="REFRESH_TOKEN_EXPIRE_DAYS")
     algorithm: str = Field(default="HS256", alias="JWT_ALGORITHM")
@@ -102,6 +103,8 @@ class Settings(BaseSettings):
     seed_on_startup: bool = Field(default=False, alias="SEED_ON_STARTUP")
 
     # --- VMware & Infrastructure Telemetry ---------------------------------
+    simulation_enabled: bool = Field(default=True, alias="SIMULATION_ENABLED")
+    simulation_interval_seconds: int = Field(default=60, alias="SIMULATION_INTERVAL_SECONDS")
     vmware_enabled: bool = Field(default=False, alias="VMWARE_ENABLED")
     vmware_host: str = Field(default="", alias="VMWARE_HOST")
     vmware_port: int = Field(default=443, alias="VMWARE_PORT")
@@ -113,6 +116,14 @@ class Settings(BaseSettings):
     alert_memory_threshold: float = Field(default=90.0, alias="ALERT_MEMORY_THRESHOLD")
     alert_storage_threshold: float = Field(default=85.0, alias="ALERT_STORAGE_THRESHOLD")
     telemetry_retention_days: int = Field(default=30, alias="TELEMETRY_RETENTION_DAYS")
+
+    @property
+    def alert_thresholds(self) -> dict[str, float]:
+        return {
+            "cpu_utilization": self.alert_cpu_threshold,
+            "memory_utilization": self.alert_memory_threshold,
+            "storage_utilization": self.alert_storage_threshold,
+        }
 
     @property
     def allowed_origins_list(self) -> List[str]:

@@ -58,6 +58,7 @@ class TestAlembicMigration(unittest.TestCase):
             "metric_samples",
             "inventory_items",
             "infrastructure_connections",
+            "worker_leases",
             "alembic_version",
         }
         missing = expected_tables - tables
@@ -98,6 +99,7 @@ class TestAlembicMigration(unittest.TestCase):
             "value",
             "unit",
             "recorded_at",
+            "connection_id",
             "provider",
             "resource_id",
             "resource_type",
@@ -119,6 +121,8 @@ class TestAlembicMigration(unittest.TestCase):
             "acknowledged",
             "resolved",
             "assignee",
+            "connection_id",
+            "provider",
             "dedup_key",
             "metric_name",
             "observed_value",

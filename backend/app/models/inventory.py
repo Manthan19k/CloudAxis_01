@@ -6,7 +6,7 @@ import enum
 
 from typing import Optional
 
-from sqlalchemy import Column, DateTime, Integer, String
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped
 
 from app.core.database import Base
@@ -40,6 +40,13 @@ class InventoryItem(Base):
     purchased_at: Mapped[dt.datetime] = Column(DateTime, nullable=True)
     warranty_until: Mapped[dt.datetime] = Column(DateTime, nullable=True)
     status: Mapped[str] = Column(String(16), nullable=False, default="Active", index=True)
+    connection_id: Mapped[int] = Column(
+        Integer,
+        ForeignKey("infrastructure_connections.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    provider: Mapped[str] = Column(String(32), nullable=True, index=True)
 
     @property
     def purchased(self) -> Optional[str]:

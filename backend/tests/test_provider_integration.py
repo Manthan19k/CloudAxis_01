@@ -64,13 +64,28 @@ class TestMockProvider(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(datastores[0].resource_id, "ds-301")
         self.assertTrue(datastores[0].accessible)
 
+        # Discover Network Devices
+        net_devices = await provider.discover_network_devices()
+        self.assertEqual(len(net_devices), 2)
+        self.assertEqual(net_devices[0].resource_id, "net-401")
+
         # Collect metrics
         metrics = await provider.collect_metrics()
         self.assertGreater(len(metrics), 5)
+        metric_names = {m.metric for m in metrics}
+        self.assertIn("cpu_utilization", metric_names)
+        self.assertIn("network_throughput", metric_names)
         for m in metrics:
             self.assertEqual(m.provider, "mock")
-            self.assertIn(m.metric, ("cpu_utilization", "memory_utilization", "storage_utilization"))
-            self.assertEqual(m.unit, "%")
+            self.assertIn(
+                m.metric,
+                ("cpu_utilization", "memory_utilization", "storage_utilization", "network_throughput"),
+            )
+            if m.metric == "network_throughput":
+                self.assertEqual(m.unit, "Gbps")
+            else:
+                self.assertEqual(m.unit, "%")
+                self.assertLessEqual(m.value, 100.0)
             self.assertGreaterEqual(m.value, 0.0)
 
         # Status check
@@ -91,6 +106,25 @@ class TestMockProvider(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(res.success)
         self.assertEqual(res.status, "error")
         self.assertIn("Simulated", res.message)
+
+    async def test_mock_provider_dynamic_trajectory_and_spike(self):
+        p0 = MockInfrastructureProvider(deterministic=False, simulation_step=0)
+        p1 = MockInfrastructureProvider(deterministic=False, simulation_step=12)
+        p_spike = MockInfrastructureProvider(deterministic=False, simulation_step=4)
+
+        m0 = {f"{m.resource_id}:{m.metric}": m.value for m in await p0.collect_metrics()}
+        m1 = {f"{m.resource_id}:{m.metric}": m.value for m in await p1.collect_metrics()}
+        m_spike = {f"{m.resource_id}:{m.metric}": m.value for m in await p_spike.collect_metrics()}
+
+        # Dynamic values vary between steps while staying bounded
+        self.assertNotEqual(m0["host-101:cpu_utilization"], m1["host-101:cpu_utilization"])
+        # Spike cycle (step mod 12 in 4..6) elevates k8s-worker workload above threshold then recovers
+        self.assertGreater(m_spike["vm-204:cpu_utilization"], 85.0)
+        for val in list(m0.values()) + list(m1.values()) + list(m_spike.values()):
+            self.assertGreaterEqual(val, 0.0)
+        p_recovery = MockInfrastructureProvider(deterministic=False, simulation_step=8)
+        m_rec = {f"{m.resource_id}:{m.metric}": m.value for m in await p_recovery.collect_metrics()}
+        self.assertLess(m_rec["vm-204:cpu_utilization"], 80.0)
 
 
 class TestProviderRegistryAndSecrets(unittest.TestCase):

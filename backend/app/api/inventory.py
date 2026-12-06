@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from typing import List
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.services.inventory_service import InventoryService
 from app.schemas.inventory import InventoryCreate, InventoryUpdate, InventoryOut, InventoryListResponse
 from app.schemas.user import UserOut
@@ -24,10 +24,14 @@ def get_inventory_service(inventory_repo = Depends(get_inventory_repo)) -> Inven
 async def list_inventory(
     skip: int = 0,
     limit: int = 100,
+    provider: Optional[str] = Query(default=None),
+    source_mode: Optional[str] = Query(default=None, alias="sourceMode"),
     inventory_service: InventoryService = Depends(get_inventory_service),
     current_user: UserOut = Depends(require_authenticated),
 ):
-    items = await inventory_service.list_inventory(skip=skip, limit=limit)
+    items = await inventory_service.list_inventory(
+        skip=skip, limit=limit, provider=provider, source_mode=source_mode
+    )
     return InventoryListResponse(
         items=items,
         total=len(items),
@@ -103,10 +107,14 @@ async def list_inventory_by_category(
     category: str,
     skip: int = 0,
     limit: int = 100,
+    provider: Optional[str] = Query(default=None),
+    source_mode: Optional[str] = Query(default=None, alias="sourceMode"),
     inventory_service: InventoryService = Depends(get_inventory_service),
     current_user: UserOut = Depends(require_authenticated),
 ):
-    items = await inventory_service.list_inventory_by_category(category, skip=skip, limit=limit)
+    items = await inventory_service.list_inventory_by_category(
+        category, skip=skip, limit=limit, provider=provider, source_mode=source_mode
+    )
     return InventoryListResponse(
         items=items,
         total=len(items),

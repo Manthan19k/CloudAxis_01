@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from typing import List
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.services.network_service import NetworkService
 from app.schemas.network import NetworkDeviceCreate, NetworkDeviceUpdate, NetworkDeviceOut, NetworkDeviceListResponse
 from app.schemas.user import UserOut
@@ -24,10 +24,14 @@ def get_network_service(network_repo = Depends(get_network_repo)) -> NetworkServ
 async def list_devices(
     skip: int = 0,
     limit: int = 100,
+    provider: Optional[str] = Query(default=None),
+    source_mode: Optional[str] = Query(default=None, alias="sourceMode"),
     network_service: NetworkService = Depends(get_network_service),
     current_user: UserOut = Depends(require_authenticated),
 ):
-    devices = await network_service.list_devices(skip=skip, limit=limit)
+    devices = await network_service.list_devices(
+        skip=skip, limit=limit, provider=provider, source_mode=source_mode
+    )
     return NetworkDeviceListResponse(
         items=devices,
         total=len(devices),

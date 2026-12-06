@@ -39,6 +39,13 @@ class PhysicalServer(Base):
     uptime_days: Mapped[int] = Column(Integer, nullable=False, default=0)
 
     # Infrastructure provider synchronization
+    connection_id: Mapped[int] = Column(
+        Integer,
+        ForeignKey("infrastructure_connections.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    provider: Mapped[str] = Column(String(32), nullable=True, index=True)
     provider_resource_id: Mapped[str] = Column(String(120), nullable=True, index=True)
     last_sync_at: Mapped[dt.datetime] = Column(DateTime(timezone=True), nullable=True)
 

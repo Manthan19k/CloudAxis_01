@@ -7,6 +7,13 @@ import {
   canAckAlerts,
   hasPermission,
 } from "../src/lib/permissions-core.ts";
+import {
+  DEFAULT_SOURCE_MODE,
+  normalizeSourceMode,
+  getSourceBadgeLabel,
+  getProviderBadgeLabel,
+} from "../src/lib/source-mode-core.ts";
+import { evaluateDashboardViewState } from "../src/lib/dashboard-state.ts";
 
 describe("Infrastructure Connections & Telemetry Suite", () => {
   describe("Connection Permission Controls", () => {
@@ -80,6 +87,53 @@ describe("Infrastructure Connections & Telemetry Suite", () => {
       assert.equal(status.activeConnections, 2);
       assert.equal(status.summaryStats.cpu_utilization.avg, 48.5);
       assert.equal(status.summaryStats.memory_utilization.max, 88.4);
+    });
+  });
+
+  describe("Source Mode Switching & Badges", () => {
+    it("defaults to simulation mode safely on invalid input", () => {
+      assert.equal(DEFAULT_SOURCE_MODE, "simulation");
+      assert.equal(normalizeSourceMode(undefined), "simulation");
+      assert.equal(normalizeSourceMode("unknown"), "simulation");
+      assert.equal(normalizeSourceMode("LIVE"), "live");
+      assert.equal(normalizeSourceMode("all"), "all");
+    });
+
+    it("maps source modes and providers to explicit badge labels", () => {
+      assert.equal(getSourceBadgeLabel("simulation"), "SIMULATED");
+      assert.equal(getSourceBadgeLabel("live"), "LIVE");
+      assert.equal(getSourceBadgeLabel("all"), "MIXED SOURCES");
+      assert.equal(getProviderBadgeLabel("mock"), "SIMULATED");
+      assert.equal(getProviderBadgeLabel("seed"), "SIMULATED");
+      assert.equal(getProviderBadgeLabel("vmware"), "LIVE");
+    });
+  });
+
+  describe("Dashboard View State Classification", () => {
+    it("returns loading when initial summary is loading", () => {
+      assert.equal(evaluateDashboardViewState({ isLoading: true, isError: false }), "loading");
+    });
+
+    it("returns error when dashboard summary request failed", () => {
+      assert.equal(evaluateDashboardViewState({ isLoading: false, isError: true }), "error");
+    });
+
+    it("returns empty when hasData is false", () => {
+      assert.equal(
+        evaluateDashboardViewState({ isLoading: false, isError: false, hasData: false }),
+        "empty",
+      );
+    });
+
+    it("returns stale when telemetry dataStatus is stale and active otherwise", () => {
+      assert.equal(
+        evaluateDashboardViewState({ isLoading: false, isError: false, hasData: true, dataStatus: "stale" }),
+        "stale",
+      );
+      assert.equal(
+        evaluateDashboardViewState({ isLoading: false, isError: false, hasData: true, dataStatus: "ok" }),
+        "active",
+      );
     });
   });
 });

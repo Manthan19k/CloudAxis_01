@@ -147,6 +147,7 @@ def get_telemetry_service(
     vm_repo: VMRepository = Depends(get_vm_repo),
     storage_repo: StorageRepository = Depends(get_storage_repo),
     alert_repo: AlertRepository = Depends(get_alert_repo),
+    network_repo: NetworkRepository = Depends(get_network_repo),
 ) -> TelemetryIngestionService:
     return TelemetryIngestionService(
         connection_repo=connection_repo,
@@ -155,6 +156,7 @@ def get_telemetry_service(
         vm_repo=vm_repo,
         storage_repo=storage_repo,
         alert_repo=alert_repo,
+        network_repo=network_repo,
     )
 
 

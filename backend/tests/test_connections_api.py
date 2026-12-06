@@ -99,11 +99,51 @@ class TestConnectionsApi(CloudAxisTestCase):
         self.assertEqual(sync_data["hostsSynced"], 3)
         self.assertGreater(sync_data["metricsPersisted"], 0)
 
-        # 5. Duplicate connection ID rejected
+        # 5. Update connection (enable/disable + rename)
+        res_put = await self.client.put(
+            f"/api/v1/connections/{conn_id}",
+            json={"name": "Admin Managed vCenter Renamed", "enabled": False},
+            headers=headers,
+        )
+        self.assertEqual(res_put.status_code, 200)
+        put_data = res_put.json()
+        self.assertEqual(put_data["name"], "Admin Managed vCenter Renamed")
+        self.assertFalse(put_data["enabled"])
+        self.assertEqual(put_data["status"], "disabled")
+
+        # 6. Duplicate connection ID rejected
         res_dup = await self.client.post("/api/v1/connections/", json=payload, headers=headers)
         self.assertEqual(res_dup.status_code, 409)
 
-        # 6. Delete connection
+        # 7. SSRF protection on create and update (link-local metadata & userinfo)
+        for unsafe_ep in (
+            "http://169.254.169.254/latest/meta-data",
+            "ftp://vcenter.admin.local",
+            "https://user:pass@vcenter.admin.local",
+        ):
+            res_ssrf_create = await self.client.post(
+                "/api/v1/connections/",
+                json={**payload, "connectionId": "CONN-SSRF-TEST", "endpoint": unsafe_ep},
+                headers=headers,
+            )
+            self.assertEqual(res_ssrf_create.status_code, 422, f"Expected 422 for create {unsafe_ep}")
+            res_ssrf_put = await self.client.put(
+                f"/api/v1/connections/{conn_id}",
+                json={"endpoint": unsafe_ep},
+                headers=headers,
+            )
+            self.assertEqual(res_ssrf_put.status_code, 422, f"Expected 422 for put {unsafe_ep}")
+
+        # 8. Source mode filtering isolation check
+        res_sim_srvs = await self.client.get("/api/v1/servers/?sourceMode=simulation", headers=headers)
+        self.assertEqual(res_sim_srvs.status_code, 200)
+        self.assertGreater(res_sim_srvs.json()["total"], 0)
+
+        res_live_srvs = await self.client.get("/api/v1/servers/?sourceMode=live", headers=headers)
+        self.assertEqual(res_live_srvs.status_code, 200)
+        self.assertEqual(res_live_srvs.json()["total"], 0)
+
+        # 9. Delete connection
         res_del = await self.client.delete(f"/api/v1/connections/{conn_id}", headers=headers)
         self.assertEqual(res_del.status_code, 204)
 

@@ -4,9 +4,10 @@ from __future__ import annotations
 import datetime as dt
 from typing import List, Optional
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.source_filter import apply_source_filter
 from app.models.connection import InfrastructureConnection
 from app.repositories.base import BaseRepository
 
@@ -31,9 +32,22 @@ class ConnectionRepository(BaseRepository):
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
+    async def count_connections(self) -> int:
+        stmt = select(func.count(InfrastructureConnection.id))
+        result = await self.session.execute(stmt)
+        return result.scalar() or 0
+
     async def list_enabled(self) -> List[InfrastructureConnection]:
         stmt = select(InfrastructureConnection).where(
             InfrastructureConnection.enabled == True
+        )
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
+
+    async def list_enabled_live(self) -> List[InfrastructureConnection]:
+        stmt = select(InfrastructureConnection).where(
+            InfrastructureConnection.enabled == True,
+            InfrastructureConnection.provider_type != "mock",
         )
         result = await self.session.execute(stmt)
         return list(result.scalars().all())

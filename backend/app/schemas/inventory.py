@@ -40,6 +40,8 @@ class InventoryOut(InventoryBase):
     inv_id: str = Field(..., alias="invId")
     purchased: Optional[str] = None
     warranty: Optional[str] = None
+    connection_id: Optional[int] = Field(default=None, alias="connectionId")
+    provider: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 

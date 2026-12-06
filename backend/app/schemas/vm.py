@@ -51,6 +51,9 @@ class VMUpdate(BaseModel):
 class VMOut(VMBase):
     id: int
     vm_id: str = Field(..., alias="vmId")
+    connection_id: Optional[int] = Field(default=None, alias="connectionId")
+    provider: Optional[str] = None
+    provider_resource_id: Optional[str] = Field(default=None, alias="providerResourceId")
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 

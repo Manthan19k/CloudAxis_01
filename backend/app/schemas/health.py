@@ -29,6 +29,7 @@ class DashboardSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
     health_score: int = Field(..., alias="healthScore")
+    health_breakdown: dict = Field(default_factory=dict, alias="healthBreakdown")
     total_servers: int = Field(..., alias="totalServers")
     healthy_servers: int = Field(..., alias="healthyServers")
     total_vms: int = Field(..., alias="totalVms")
@@ -43,6 +44,11 @@ class DashboardSummary(BaseModel):
     critical_alerts: int = Field(..., alias="criticalAlerts")
     total_inventory: int = Field(..., alias="totalInventory")
     active_inventory: int = Field(..., alias="activeInventory")
+    has_data: bool = Field(default=True, alias="hasData")
+    source_mode: str = Field(default="all", alias="sourceMode")
+    source_badge: str = Field(default="MIXED SOURCES", alias="sourceBadge")
+    data_status: str = Field(default="ok", alias="dataStatus")
+    latest_telemetry_at: Optional[str] = Field(default=None, alias="latestTelemetryAt")
 
 
 class CapacityForecastPoint(BaseModel):
@@ -58,3 +64,7 @@ class CapacityForecastResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
     points: List[CapacityForecastPoint] = Field(..., alias="forecast")
+    has_data: bool = Field(default=True, alias="hasData")
+    message: str = Field(default="Projected from observed inventory and historical telemetry")
+    source_mode: str = Field(default="all", alias="sourceMode")
+    source_badge: str = Field(default="MIXED SOURCES", alias="sourceBadge")

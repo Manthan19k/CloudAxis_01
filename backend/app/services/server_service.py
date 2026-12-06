@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from typing import List, Optional
 
@@ -24,7 +24,9 @@ class ServerService:
         return None
 
     async def create_server(self, server_data: ServerCreate) -> ServerOut:
-        server = PhysicalServer(**server_data.model_dump())
+        data = server_data.model_dump()
+        data.setdefault("provider", "manual")
+        server = PhysicalServer(**data)
         created = await self.server_repo.create(server)
         return ServerOut.model_validate(created)
 
@@ -40,8 +42,17 @@ class ServerService:
         updated = await self.server_repo.update(server)
         return ServerOut.model_validate(updated)
 
-    async def list_servers(self, *, skip: int = 0, limit: int = 100) -> List[ServerOut]:
-        servers = await self.server_repo.list_servers(skip=skip, limit=limit)
+    async def list_servers(
+        self,
+        *,
+        skip: int = 0,
+        limit: int = 100,
+        provider: Optional[str] = None,
+        source_mode: Optional[str] = None,
+    ) -> List[ServerOut]:
+        servers = await self.server_repo.list_servers(
+            skip=skip, limit=limit, provider=provider, source_mode=source_mode
+        )
         return [ServerOut.model_validate(server) for server in servers]
 
     async def delete_server(self, server_id: int) -> bool:

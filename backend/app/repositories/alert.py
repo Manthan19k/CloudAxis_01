@@ -3,9 +3,10 @@ from __future__ import annotations
 import datetime as dt
 from typing import List, Optional
 
-from sqlalchemy import Select, and_, select
+from sqlalchemy import Select, and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.source_filter import apply_source_filter
 from app.models.alert import Alert
 from app.repositories.base import BaseRepository
 
@@ -26,16 +27,44 @@ class AlertRepository(BaseRepository):
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def list_alerts(self, *, skip: int = 0, limit: int = 100) -> List[Alert]:
-        stmt = select(Alert).order_by(Alert.triggered_at.desc()).offset(skip).limit(limit)
+    async def list_alerts(
+        self,
+        *,
+        skip: int = 0,
+        limit: int = 100,
+        provider: Optional[str] = None,
+        source_mode: Optional[str] = None,
+    ) -> List[Alert]:
+        stmt = select(Alert)
+        stmt = apply_source_filter(stmt, Alert, provider=provider, source_mode=source_mode)
+        stmt = stmt.order_by(Alert.triggered_at.desc()).offset(skip).limit(limit)
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
-    async def list_by_severity(self, severity: str, *, skip: int = 0, limit: int = 100) -> List[Alert]:
+    async def count_alerts(
+        self,
+        *,
+        provider: Optional[str] = None,
+        source_mode: Optional[str] = None,
+    ) -> int:
+        stmt = select(func.count(Alert.id))
+        stmt = apply_source_filter(stmt, Alert, provider=provider, source_mode=source_mode)
+        result = await self.session.execute(stmt)
+        return result.scalar() or 0
+
+    async def list_by_severity(
+        self,
+        severity: str,
+        *,
+        skip: int = 0,
+        limit: int = 100,
+        provider: Optional[str] = None,
+        source_mode: Optional[str] = None,
+    ) -> List[Alert]:
+        stmt = select(Alert).where(Alert.severity == severity)
+        stmt = apply_source_filter(stmt, Alert, provider=provider, source_mode=source_mode)
         stmt = (
-            select(Alert)
-            .where(Alert.severity == severity)
-            .order_by(Alert.triggered_at.desc())
+            stmt.order_by(Alert.triggered_at.desc())
             .offset(skip)
             .limit(limit)
         )

@@ -4,6 +4,8 @@ import { Card, PageHeader } from "@/components/app/primitives";
 import { useQuery } from "@tanstack/react-query";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { monitoringApi, serversApi, networkApi, storageApi, MetricSample } from "@/lib/api";
+import { useSourceMode } from "@/lib/source-mode";
+import { SourceBadge } from "@/components/app/source-badge";
 import { evaluateTelemetryFreshness } from "@/lib/telemetry";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertCircle, Cpu, HardDrive, MemoryStick, Network, RefreshCw } from "lucide-react";
@@ -19,13 +21,15 @@ export const Route = createFileRoute("/monitoring")({
 
 interface TimelinePoint {
   t: string;
-  cpu: number;
-  memory: number;
-  network: number;
-  storage: number;
+  cpu: number | null;
+  memory: number | null;
+  network: number | null;
+  storage: number | null;
 }
 
 function Monitoring() {
+  const { sourceMode, sourceBadge } = useSourceMode();
+
   const {
     data: samples,
     isLoading: isLoadingSamples,
@@ -33,11 +37,11 @@ function Monitoring() {
     error,
     refetch,
   } = useQuery<MetricSample[]>({
-    queryKey: ["monitoring", "recent"],
+    queryKey: ["monitoring", "recent", sourceMode],
     queryFn: async () => {
-      const recent = await monitoringApi.getRecent(24);
+      const recent = await monitoringApi.getRecent(24, 0, 200, sourceMode);
       if (!recent || recent.length === 0) {
-        return monitoringApi.getRecent(168);
+        return monitoringApi.getRecent(168, 0, 200, sourceMode);
       }
       return recent;
     },
@@ -45,18 +49,18 @@ function Monitoring() {
   });
 
   const { data: serversData, isLoading: isLoadingServers } = useQuery({
-    queryKey: ["servers"],
-    queryFn: () => serversApi.list(),
+    queryKey: ["servers", sourceMode],
+    queryFn: () => serversApi.list(0, 100, sourceMode),
   });
 
   const { data: networkData, isLoading: isLoadingNetwork } = useQuery({
-    queryKey: ["network"],
-    queryFn: () => networkApi.list(),
+    queryKey: ["network", sourceMode],
+    queryFn: () => networkApi.list(0, 100, sourceMode),
   });
 
   const { data: storageData, isLoading: isLoadingStorage } = useQuery({
-    queryKey: ["storage"],
-    queryFn: () => storageApi.list(),
+    queryKey: ["storage", sourceMode],
+    queryFn: () => storageApi.list(0, 100, sourceMode),
   });
 
   const isLoading = isLoadingSamples || isLoadingServers || isLoadingNetwork || isLoadingStorage;
@@ -65,69 +69,70 @@ function Monitoring() {
   const networkDevices = networkData?.items || [];
   const datastores = storageData?.items || [];
 
-  const avgServerCpu =
-    servers.length > 0
-      ? Math.round(servers.reduce((sum, s) => sum + (s.cpu ?? 0), 0) / servers.length)
-      : 0;
-  const avgServerMem =
-    servers.length > 0
-      ? Math.round(servers.reduce((sum, s) => sum + (s.memory ?? 0), 0) / servers.length)
-      : 0;
-  const avgNetThroughput =
-    networkDevices.length > 0
-      ? Math.round(
-          networkDevices.reduce((sum, d) => sum + (d.throughputGbps ?? 0), 0) /
-            networkDevices.length,
-        )
-      : 0;
-  const totalCap = datastores.reduce((sum, d) => sum + (d.capacityTB || 0), 0);
-  const totalUsed = datastores.reduce((sum, d) => sum + (d.usedTB || 0), 0);
-  const avgStoragePct = totalCap > 0 ? Math.round((totalUsed / totalCap) * 100) : 0;
-
-  // Transform backend metric samples into timeline points
+  // Transform backend metric samples into chronological timeline points across all 4 metric streams
   const rawSamples = samples || [];
-  const grouped = new Map<string, { cpuList: number[]; memList: number[]; time: Date }>();
+  const grouped = new Map<
+    number,
+    {
+      label: string;
+      cpuList: number[];
+      memList: number[];
+      netList: number[];
+      storageList: number[];
+    }
+  >();
 
   for (const s of rawSamples) {
     const d = new Date(s.recordedAt || "");
-    const timeKey =
-      !isNaN(d.getTime())
-        ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-        : "12:00";
+    if (isNaN(d.getTime())) continue;
+    const bucketKey = Math.floor(d.getTime() / 60000);
+    const label = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-    if (!grouped.has(timeKey)) {
-      grouped.set(timeKey, { cpuList: [], memList: [], time: d });
+    if (!grouped.has(bucketKey)) {
+      grouped.set(bucketKey, {
+        label,
+        cpuList: [],
+        memList: [],
+        netList: [],
+        storageList: [],
+      });
     }
-    const entry = grouped.get(timeKey)!;
+    const entry = grouped.get(bucketKey)!;
     if (s.metric === "cpu_utilization" || s.metric === "cpu") {
       entry.cpuList.push(s.value);
     } else if (s.metric === "memory_utilization" || s.metric === "memory") {
       entry.memList.push(s.value);
+    } else if (s.metric === "network_throughput" || s.metric === "network") {
+      entry.netList.push(s.value);
+    } else if (s.metric === "storage_utilization" || s.metric === "storage") {
+      entry.storageList.push(s.value);
     }
   }
 
-  // Sort grouped entries chronologically
-  const chartData: TimelinePoint[] = Array.from(grouped.entries())
-    .sort((a, b) => a[1].time.getTime() - b[1].time.getTime())
-    .map(([t, { cpuList, memList }]) => {
-      const cpu =
-        cpuList.length > 0
-          ? Math.round(cpuList.reduce((a, b) => a + b, 0) / cpuList.length)
-          : avgServerCpu;
-      const memory =
-        memList.length > 0
-          ? Math.round(memList.reduce((a, b) => a + b, 0) / memList.length)
-          : avgServerMem;
-      return {
-        t,
-        cpu: Math.min(100, Math.max(0, cpu)),
-        memory: Math.min(100, Math.max(0, memory)),
-        network: Math.min(100, Math.max(0, avgNetThroughput)),
-        storage: Math.min(100, Math.max(0, avgStoragePct)),
-      };
-    });
+  const avgOrNull = (vals: number[], clampPct = true): number | null => {
+    if (vals.length === 0) return null;
+    const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+    const rounded = clampPct ? Math.round(avg) : Math.round(avg * 100) / 100;
+    return clampPct ? Math.min(100, Math.max(0, rounded)) : Math.max(0, rounded);
+  };
 
-  const latest = chartData.length > 0 ? chartData[chartData.length - 1] : undefined;
+  const chartData: TimelinePoint[] = Array.from(grouped.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([, bucket]) => ({
+      t: bucket.label,
+      cpu: avgOrNull(bucket.cpuList, true),
+      memory: avgOrNull(bucket.memList, true),
+      network: avgOrNull(bucket.netList, false),
+      storage: avgOrNull(bucket.storageList, true),
+    }));
+
+  const getLatestForMetric = (key: "cpu" | "memory" | "network" | "storage"): number | null => {
+    for (let i = chartData.length - 1; i >= 0; i--) {
+      const val = chartData[i][key];
+      if (val !== null && val !== undefined) return val;
+    }
+    return null;
+  };
   const freshness = evaluateTelemetryFreshness(rawSamples, isLoading, isErrorSamples);
 
   return (
@@ -141,13 +146,14 @@ function Monitoring() {
             : freshness.status === "error"
             ? "Telemetry stream disconnected — failed to reach metric service"
             : freshness.status === "empty"
-            ? "Telemetry collector in standby — no samples recorded"
+            ? `Telemetry collector in standby (${sourceBadge}) — ${servers.length} servers, ${networkDevices.length} net, ${datastores.length} datastores`
             : freshness.status === "stale"
             ? `Historical telemetry stream — last sample received at ${freshness.formattedLastTime}`
-            : "Live telemetry stream — synchronized with backend metrics"
+            : `Telemetry stream (${sourceBadge}) — synchronized with backend metrics`
         }
         actions={
           <div className="flex items-center gap-2">
+            <SourceBadge label={sourceBadge} />
             {freshness.status === "loading" ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground">
                 <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground" /> Connecting
@@ -244,27 +250,28 @@ function Monitoring() {
           )}
           <div className="grid gap-4 md:grid-cols-2">
           {[
-            { key: "cpu", label: "CPU utilization", icon: Cpu, color: "var(--color-info)" },
+            { key: "cpu" as const, label: "CPU utilization", icon: Cpu, color: "var(--color-info)" },
             {
-              key: "memory",
+              key: "memory" as const,
               label: "Memory pressure",
               icon: MemoryStick,
               color: "var(--color-success)",
             },
             {
-              key: "network",
+              key: "network" as const,
               label: "Network throughput",
               icon: Network,
               color: "var(--color-accent)",
             },
             {
-              key: "storage",
-              label: "Storage I/O",
+              key: "storage" as const,
+              label: "Storage utilization",
               icon: HardDrive,
               color: "var(--color-destructive)",
             },
           ].map((m) => {
-            const cur = latest ? latest[m.key as keyof TimelinePoint] : 0;
+            const cur = getLatestForMetric(m.key);
+            const hasSeries = chartData.some((pt) => pt[m.key] !== null && pt[m.key] !== undefined);
             return (
               <Card key={m.key}>
                 <div className="mb-2 flex items-center justify-between">
@@ -277,45 +284,58 @@ function Monitoring() {
                         {m.label}
                       </div>
                       <div className="text-lg font-semibold tabular-nums">
-                        {cur}
-                        {m.key === "network" ? " Gbps" : "%"}
+                        {cur !== null ? (
+                          <>
+                            {cur}
+                            {m.key === "network" ? " Gbps" : "%"}
+                          </>
+                        ) : (
+                          "—"
+                        )}
                       </div>
                     </div>
                   </div>
                 </div>
                 <div className="h-48">
-                  <ResponsiveContainer>
-                    <AreaChart data={chartData}>
-                      <defs>
-                        <linearGradient id={`g-${m.key}`} x1="0" x2="0" y1="0" y2="1">
-                          <stop offset="0%" stopColor={m.color} stopOpacity={0.5} />
-                          <stop offset="100%" stopColor={m.color} stopOpacity={0} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" />
-                      <XAxis dataKey="t" stroke="var(--color-muted-foreground)" fontSize={10} />
-                      <YAxis
-                        stroke="var(--color-muted-foreground)"
-                        fontSize={10}
-                        domain={m.key === "network" ? [0, "auto"] : [0, 100]}
-                      />
-                      <Tooltip
-                        contentStyle={{
-                          background: "var(--color-popover)",
-                          border: "1px solid var(--color-border)",
-                          borderRadius: 12,
-                        }}
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey={m.key}
-                        stroke={m.color}
-                        fill={`url(#g-${m.key})`}
-                        strokeWidth={2}
-                        isAnimationActive={false}
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
+                  {hasSeries ? (
+                    <ResponsiveContainer>
+                      <AreaChart data={chartData}>
+                        <defs>
+                          <linearGradient id={`g-${m.key}`} x1="0" x2="0" y1="0" y2="1">
+                            <stop offset="0%" stopColor={m.color} stopOpacity={0.5} />
+                            <stop offset="100%" stopColor={m.color} stopOpacity={0} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" />
+                        <XAxis dataKey="t" stroke="var(--color-muted-foreground)" fontSize={10} />
+                        <YAxis
+                          stroke="var(--color-muted-foreground)"
+                          fontSize={10}
+                          domain={m.key === "network" ? [0, "auto"] : [0, 100]}
+                        />
+                        <Tooltip
+                          contentStyle={{
+                            background: "var(--color-popover)",
+                            border: "1px solid var(--color-border)",
+                            borderRadius: 12,
+                          }}
+                        />
+                        <Area
+                          type="monotone"
+                          dataKey={m.key}
+                          stroke={m.color}
+                          fill={`url(#g-${m.key})`}
+                          strokeWidth={2}
+                          connectNulls
+                          isAnimationActive={false}
+                        />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <div className="grid h-full place-items-center rounded-xl border border-dashed border-border text-xs text-muted-foreground">
+                      No {m.label.toLowerCase()} samples recorded in {sourceBadge}.
+                    </div>
+                  )}
                 </div>
               </Card>
             );

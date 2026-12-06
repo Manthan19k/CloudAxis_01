@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from typing import List
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.services.vm_service import VMService
 from app.schemas.vm import VMCreate, VMUpdate, VMOut, VMListResponse
 from app.schemas.user import UserOut
@@ -24,10 +24,14 @@ def get_vm_service(vm_repo = Depends(get_vm_repo)) -> VMService:
 async def list_vms(
     skip: int = 0,
     limit: int = 100,
+    provider: Optional[str] = Query(default=None),
+    source_mode: Optional[str] = Query(default=None, alias="sourceMode"),
     vm_service: VMService = Depends(get_vm_service),
     current_user: UserOut = Depends(require_authenticated),
 ):
-    vms = await vm_service.list_vms(skip=skip, limit=limit)
+    vms = await vm_service.list_vms(
+        skip=skip, limit=limit, provider=provider, source_mode=source_mode
+    )
     return VMListResponse(
         items=vms,
         total=len(vms),

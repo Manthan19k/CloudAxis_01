@@ -8,6 +8,7 @@ from app.integrations.schemas import (
     ConnectionTestResult,
     DiscoveredDatastore,
     DiscoveredHost,
+    DiscoveredNetworkDevice,
     DiscoveredVM,
     NormalizedMetricSample,
     ResourceStatus,
@@ -58,6 +59,10 @@ class BaseInfrastructureProvider(abc.ABC):
     async def discover_datastores(self) -> List[DiscoveredDatastore]:
         """Discover shared storage / datastores accessible on the provider."""
         pass
+
+    async def discover_network_devices(self) -> List[DiscoveredNetworkDevice]:
+        """Discover network switches/routers managed by the provider (optional)."""
+        return []
 
     @abc.abstractmethod
     async def collect_metrics(self) -> List[NormalizedMetricSample]:

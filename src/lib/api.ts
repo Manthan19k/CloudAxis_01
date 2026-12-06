@@ -1,8 +1,20 @@
 export type { User, Role } from "./auth";
 import type { User } from "./auth";
+import type { SourceMode } from "./source-mode-core";
 
 const API_BASE_URL =
   (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) || "/api/v1";
+
+function buildQuery(params: Record<string, string | number | undefined | null>): string {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== "") {
+      sp.set(k, String(v));
+    }
+  }
+  const qs = sp.toString();
+  return qs ? `?${qs}` : "";
+}
 
 export interface TokenPair {
   access_token: string;
@@ -37,6 +49,9 @@ export interface Server {
   department?: string;
   vmCount: number;
   uptimeDays: number;
+  connectionId?: number | null;
+  provider?: string | null;
+  providerResourceId?: string | null;
 }
 
 export interface VM {
@@ -57,6 +72,9 @@ export interface VM {
   owner?: string;
   department?: string;
   snapshots: number;
+  connectionId?: number | null;
+  provider?: string | null;
+  providerResourceId?: string | null;
 }
 
 export interface Datastore {
@@ -70,6 +88,9 @@ export interface Datastore {
   utilizationPct?: number;
   status: "healthy" | "warning" | "critical" | "offline" | string;
   location?: string;
+  connectionId?: number | null;
+  provider?: string | null;
+  providerResourceId?: string | null;
 }
 
 export interface NetworkDevice {
@@ -83,6 +104,9 @@ export interface NetworkDevice {
   latencyMs: number;
   packetLoss: number;
   status: "healthy" | "warning" | "critical" | "offline" | string;
+  connectionId?: number | null;
+  provider?: string | null;
+  providerResourceId?: string | null;
 }
 
 export interface Alert {
@@ -101,6 +125,8 @@ export interface Alert {
   observedValue?: number;
   thresholdValue?: number;
   resolvedAt?: string;
+  connectionId?: number | null;
+  provider?: string | null;
 }
 
 export interface InfrastructureConnection {
@@ -114,7 +140,7 @@ export interface InfrastructureConnection {
   hasPassword: boolean;
   verifySsl: boolean;
   enabled: boolean;
-  status: "connected" | "degraded" | "error" | "disabled" | "configured" | string;
+  status: "connected" | "testing" | "disconnected" | "disabled" | "degraded" | "error" | "configured" | string;
   lastSyncAt?: string;
   lastError?: string;
   lastErrorAt?: string;
@@ -159,12 +185,17 @@ export interface TimelineResponse {
   points: TimelinePoint[];
   hasData: boolean;
   provenance: string;
+  sourceMode?: string;
+  sourceBadge?: string;
+  providers?: string[];
 }
 
 export interface TelemetryStatus {
   totalSamples: number;
   activeConnections: number;
   lastIngestionAt?: string;
+  isStale?: boolean;
+  providers?: string[];
   summaryStats: Record<string, any>;
 }
 
@@ -173,6 +204,8 @@ export interface HistoricalSummary {
   stats: Record<string, any>;
   hasData: boolean;
   provenance: string;
+  sourceMode?: string;
+  sourceBadge?: string;
 }
 
 export interface InventoryItem {
@@ -187,6 +220,8 @@ export interface InventoryItem {
   warranty?: string;
   warrantyUntil?: string;
   status: "Active" | "Retired" | "In Stock" | string;
+  connectionId?: number | null;
+  provider?: string | null;
 }
 
 export interface MetricSample {
@@ -196,10 +231,14 @@ export interface MetricSample {
   value: number;
   unit?: string;
   recordedAt?: string;
+  provider?: string | null;
+  resourceId?: string | null;
+  resourceType?: string | null;
 }
 
 export interface DashboardSummary {
   healthScore: number;
+  healthBreakdown?: Record<string, number>;
   totalServers: number;
   healthyServers: number;
   totalVms: number;
@@ -214,6 +253,11 @@ export interface DashboardSummary {
   criticalAlerts: number;
   totalInventory: number;
   activeInventory: number;
+  hasData?: boolean;
+  sourceMode?: string;
+  sourceBadge?: string;
+  dataStatus?: string;
+  latestTelemetryAt?: string | null;
 }
 
 export interface CapacityForecastPoint {
@@ -225,6 +269,10 @@ export interface CapacityForecastPoint {
 
 export interface CapacityForecastResponse {
   forecast: CapacityForecastPoint[];
+  hasData?: boolean;
+  message?: string;
+  sourceMode?: string;
+  sourceBadge?: string;
 }
 
 class ApiClient {
@@ -255,7 +303,6 @@ class ApiClient {
       const error = await response.json().catch(() => ({ detail: "An error occurred" }));
       const message = error.detail || error.message || "An error occurred";
 
-      // If unauthorized on protected routes (not login attempt), clear stored tokens
       if (response.status === 401 && path !== "/auth/login" && typeof localStorage !== "undefined") {
         localStorage.removeItem("cloudaxis-access-token");
         localStorage.removeItem("cloudaxis-user");
@@ -306,15 +353,17 @@ export const authApi = {
 };
 
 export const dashboardApi = {
-  getSummary: () => api.get<DashboardSummary>("/dashboard/summary"),
-  getForecast: () => api.get<CapacityForecastResponse>("/dashboard/forecast"),
+  getSummary: (sourceMode?: SourceMode) =>
+    api.get<DashboardSummary>(`/dashboard/summary${buildQuery({ sourceMode })}`),
+  getForecast: (sourceMode?: SourceMode) =>
+    api.get<CapacityForecastResponse>(`/dashboard/forecast${buildQuery({ sourceMode })}`),
 };
 
 export const serversApi = {
-  list: (skip = 0, limit = 100) =>
-    api.get<PaginatedResponse<Server>>(`/servers/?skip=${skip}&limit=${limit}`),
-  listItems: async (skip = 0, limit = 100) => {
-    const res = await api.get<PaginatedResponse<Server>>(`/servers/?skip=${skip}&limit=${limit}`);
+  list: (skip = 0, limit = 100, sourceMode?: SourceMode) =>
+    api.get<PaginatedResponse<Server>>(`/servers/${buildQuery({ skip, limit, sourceMode })}`),
+  listItems: async (skip = 0, limit = 100, sourceMode?: SourceMode) => {
+    const res = await api.get<PaginatedResponse<Server>>(`/servers/${buildQuery({ skip, limit, sourceMode })}`);
     return res.items;
   },
   get: (id: number | string) => api.get<Server>(`/servers/${id}`),
@@ -324,10 +373,10 @@ export const serversApi = {
 };
 
 export const vmsApi = {
-  list: (skip = 0, limit = 100) =>
-    api.get<PaginatedResponse<VM>>(`/vms/?skip=${skip}&limit=${limit}`),
-  listItems: async (skip = 0, limit = 100) => {
-    const res = await api.get<PaginatedResponse<VM>>(`/vms/?skip=${skip}&limit=${limit}`);
+  list: (skip = 0, limit = 100, sourceMode?: SourceMode) =>
+    api.get<PaginatedResponse<VM>>(`/vms/${buildQuery({ skip, limit, sourceMode })}`),
+  listItems: async (skip = 0, limit = 100, sourceMode?: SourceMode) => {
+    const res = await api.get<PaginatedResponse<VM>>(`/vms/${buildQuery({ skip, limit, sourceMode })}`);
     return res.items;
   },
   get: (id: number | string) => api.get<VM>(`/vms/${id}`),
@@ -339,10 +388,10 @@ export const vmsApi = {
 };
 
 export const storageApi = {
-  list: (skip = 0, limit = 100) =>
-    api.get<PaginatedResponse<Datastore>>(`/storage/?skip=${skip}&limit=${limit}`),
-  listItems: async (skip = 0, limit = 100) => {
-    const res = await api.get<PaginatedResponse<Datastore>>(`/storage/?skip=${skip}&limit=${limit}`);
+  list: (skip = 0, limit = 100, sourceMode?: SourceMode) =>
+    api.get<PaginatedResponse<Datastore>>(`/storage/${buildQuery({ skip, limit, sourceMode })}`),
+  listItems: async (skip = 0, limit = 100, sourceMode?: SourceMode) => {
+    const res = await api.get<PaginatedResponse<Datastore>>(`/storage/${buildQuery({ skip, limit, sourceMode })}`);
     return res.items;
   },
   get: (id: number | string) => api.get<Datastore>(`/storage/${id}`),
@@ -352,10 +401,10 @@ export const storageApi = {
 };
 
 export const networkApi = {
-  list: (skip = 0, limit = 100) =>
-    api.get<PaginatedResponse<NetworkDevice>>(`/network/?skip=${skip}&limit=${limit}`),
-  listItems: async (skip = 0, limit = 100) => {
-    const res = await api.get<PaginatedResponse<NetworkDevice>>(`/network/?skip=${skip}&limit=${limit}`);
+  list: (skip = 0, limit = 100, sourceMode?: SourceMode) =>
+    api.get<PaginatedResponse<NetworkDevice>>(`/network/${buildQuery({ skip, limit, sourceMode })}`),
+  listItems: async (skip = 0, limit = 100, sourceMode?: SourceMode) => {
+    const res = await api.get<PaginatedResponse<NetworkDevice>>(`/network/${buildQuery({ skip, limit, sourceMode })}`);
     return res.items;
   },
   get: (id: number | string) => api.get<NetworkDevice>(`/network/${id}`),
@@ -365,33 +414,33 @@ export const networkApi = {
 };
 
 export const alertsApi = {
-  list: (skip = 0, limit = 100) =>
-    api.get<PaginatedResponse<Alert>>(`/alerts/?skip=${skip}&limit=${limit}`),
-  listItems: async (skip = 0, limit = 100) => {
-    const res = await api.get<PaginatedResponse<Alert>>(`/alerts/?skip=${skip}&limit=${limit}`);
+  list: (skip = 0, limit = 100, sourceMode?: SourceMode) =>
+    api.get<PaginatedResponse<Alert>>(`/alerts/${buildQuery({ skip, limit, sourceMode })}`),
+  listItems: async (skip = 0, limit = 100, sourceMode?: SourceMode) => {
+    const res = await api.get<PaginatedResponse<Alert>>(`/alerts/${buildQuery({ skip, limit, sourceMode })}`);
     return res.items;
   },
   get: (id: number | string) => api.get<Alert>(`/alerts/${id}`),
   create: (body: Partial<Alert>) => api.post<Alert>("/alerts/", body),
   update: (id: number | string, body: Partial<Alert>) => api.put<Alert>(`/alerts/${id}`, body),
   delete: (id: number | string) => api.delete<void>(`/alerts/${id}`),
-  listBySeverity: (severity: string, skip = 0, limit = 100) =>
-    api.get<PaginatedResponse<Alert>>(`/alerts/severity/${severity}?skip=${skip}&limit=${limit}`),
+  listBySeverity: (severity: string, skip = 0, limit = 100, sourceMode?: SourceMode) =>
+    api.get<PaginatedResponse<Alert>>(`/alerts/severity/${severity}${buildQuery({ skip, limit, sourceMode })}`),
 };
 
 export const inventoryApi = {
-  list: (skip = 0, limit = 100) =>
-    api.get<PaginatedResponse<InventoryItem>>(`/inventory/?skip=${skip}&limit=${limit}`),
-  listItems: async (skip = 0, limit = 100) => {
-    const res = await api.get<PaginatedResponse<InventoryItem>>(`/inventory/?skip=${skip}&limit=${limit}`);
+  list: (skip = 0, limit = 100, sourceMode?: SourceMode) =>
+    api.get<PaginatedResponse<InventoryItem>>(`/inventory/${buildQuery({ skip, limit, sourceMode })}`),
+  listItems: async (skip = 0, limit = 100, sourceMode?: SourceMode) => {
+    const res = await api.get<PaginatedResponse<InventoryItem>>(`/inventory/${buildQuery({ skip, limit, sourceMode })}`);
     return res.items;
   },
   get: (id: number | string) => api.get<InventoryItem>(`/inventory/${id}`),
   create: (body: Partial<InventoryItem>) => api.post<InventoryItem>("/inventory/", body),
   update: (id: number | string, body: Partial<InventoryItem>) => api.put<InventoryItem>(`/inventory/${id}`, body),
   delete: (id: number | string) => api.delete<void>(`/inventory/${id}`),
-  listByCategory: (category: string, skip = 0, limit = 100) =>
-    api.get<PaginatedResponse<InventoryItem>>(`/inventory/category/${category}?skip=${skip}&limit=${limit}`),
+  listByCategory: (category: string, skip = 0, limit = 100, sourceMode?: SourceMode) =>
+    api.get<PaginatedResponse<InventoryItem>>(`/inventory/category/${category}${buildQuery({ skip, limit, sourceMode })}`),
 };
 
 export const usersApi = {
@@ -415,15 +464,18 @@ export const connectionsApi = {
 
 export const monitoringApi = {
   create: (body: any) => api.post<MetricSample>("/monitoring/", body),
-  listByDevice: (deviceId: string, skip = 0, limit = 100) =>
-    api.get<MetricSample[]>(`/monitoring/device/${deviceId}?skip=${skip}&limit=${limit}`),
-  getRecent: (hours = 24, skip = 0, limit = 100) =>
-    api.get<MetricSample[]>(`/monitoring/recent?hours=${hours}&skip=${skip}&limit=${limit}`),
+  listByDevice: (deviceId: string, skip = 0, limit = 100, sourceMode?: SourceMode) =>
+    api.get<MetricSample[]>(`/monitoring/device/${deviceId}${buildQuery({ skip, limit, sourceMode })}`),
+  getRecent: (hours = 24, skip = 0, limit = 100, sourceMode?: SourceMode) =>
+    api.get<MetricSample[]>(`/monitoring/recent${buildQuery({ hours, skip, limit, sourceMode })}`),
   querySamples: (params: Record<string, any> = {}) => {
-    const qs = new URLSearchParams(params).toString();
-    return api.get<MetricSample[]>(`/monitoring/samples${qs ? `?${qs}` : ""}`);
+    const qs = buildQuery(params);
+    return api.get<MetricSample[]>(`/monitoring/samples${qs}`);
   },
-  getTimeline: (hours = 24) => api.get<TimelineResponse>(`/monitoring/timeline?hours=${hours}`),
-  getStatus: () => api.get<TelemetryStatus>("/monitoring/status"),
-  getHistory: (hours = 24) => api.get<HistoricalSummary>(`/monitoring/history?hours=${hours}`),
+  getTimeline: (hours = 24, sourceMode?: SourceMode) =>
+    api.get<TimelineResponse>(`/monitoring/timeline${buildQuery({ hours, sourceMode })}`),
+  getStatus: (sourceMode?: SourceMode) =>
+    api.get<TelemetryStatus>(`/monitoring/status${buildQuery({ sourceMode })}`),
+  getHistory: (hours = 24, sourceMode?: SourceMode) =>
+    api.get<HistoricalSummary>(`/monitoring/history${buildQuery({ hours, sourceMode })}`),
 };

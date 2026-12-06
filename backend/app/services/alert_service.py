@@ -28,6 +28,7 @@ class AlertService:
         data = alert_data.model_dump()
         if not data.get("triggered_at"):
             data["triggered_at"] = dt.datetime.now(dt.timezone.utc)
+        data.setdefault("provider", "manual")
         alert = Alert(**data)
         created = await self.alert_repo.create(alert)
         return AlertOut.model_validate(created)
@@ -40,16 +41,37 @@ class AlertService:
         update_data = alert_data.model_dump(exclude_unset=True)
         for field, value in update_data.items():
             setattr(alert, field, value)
+        if update_data.get("resolved") is True and alert.resolved_at is None:
+            alert.resolved_at = dt.datetime.now(dt.timezone.utc)
 
         updated = await self.alert_repo.update(alert)
         return AlertOut.model_validate(updated)
 
-    async def list_alerts(self, *, skip: int = 0, limit: int = 100) -> List[AlertOut]:
-        alerts = await self.alert_repo.list_alerts(skip=skip, limit=limit)
+    async def list_alerts(
+        self,
+        *,
+        skip: int = 0,
+        limit: int = 100,
+        provider: Optional[str] = None,
+        source_mode: Optional[str] = None,
+    ) -> List[AlertOut]:
+        alerts = await self.alert_repo.list_alerts(
+            skip=skip, limit=limit, provider=provider, source_mode=source_mode
+        )
         return [AlertOut.model_validate(alert) for alert in alerts]
 
-    async def list_alerts_by_severity(self, severity: str, *, skip: int = 0, limit: int = 100) -> List[AlertOut]:
-        alerts = await self.alert_repo.list_by_severity(severity, skip=skip, limit=limit)
+    async def list_alerts_by_severity(
+        self,
+        severity: str,
+        *,
+        skip: int = 0,
+        limit: int = 100,
+        provider: Optional[str] = None,
+        source_mode: Optional[str] = None,
+    ) -> List[AlertOut]:
+        alerts = await self.alert_repo.list_by_severity(
+            severity, skip=skip, limit=limit, provider=provider, source_mode=source_mode
+        )
         return [AlertOut.model_validate(alert) for alert in alerts]
 
     async def delete_alert(self, alert_id: int) -> bool:

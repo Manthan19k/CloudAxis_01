@@ -4,6 +4,8 @@ import { AppShell } from "@/components/app/shell";
 import { PageHeader, StatusPill } from "@/components/app/primitives";
 import { DataTable } from "@/components/app/data-table";
 import { serversApi, Server } from "@/lib/api";
+import { useSourceMode } from "@/lib/source-mode";
+import { SourceBadge } from "@/components/app/source-badge";
 import { usePermissions } from "@/lib/permissions";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -22,12 +24,13 @@ export const Route = createFileRoute("/infrastructure/servers")({
 function Servers() {
   const queryClient = useQueryClient();
   const { canProvision } = usePermissions();
+  const { sourceMode, sourceBadge } = useSourceMode();
   const [detail, setDetail] = useState<Server | null>(null);
   const [creating, setCreating] = useState(false);
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ["servers"],
-    queryFn: () => serversApi.list(),
+    queryKey: ["servers", sourceMode],
+    queryFn: () => serversApi.list(0, 100, sourceMode),
   });
 
   const deleteMutation = useMutation({
@@ -65,22 +68,25 @@ function Servers() {
         title="Physical Servers"
         subtitle={isLoading ? "Loading servers…" : `${rows.length} servers across 5 regions`}
         actions={
-          canProvision ? (
-            <button
-              onClick={() => setCreating(true)}
-              className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
-            >
-              <Plus className="h-3.5 w-3.5" /> Add server
-            </button>
-          ) : (
-            <button
-              disabled
-              title="Requires Engineer or Administrator privileges"
-              className="inline-flex items-center gap-1.5 rounded-md bg-muted px-3 py-2 text-xs font-medium text-muted-foreground cursor-not-allowed opacity-60"
-            >
-              <Plus className="h-3.5 w-3.5" /> Add server
-            </button>
-          )
+          <div className="flex items-center gap-2">
+            <SourceBadge label={sourceBadge} />
+            {canProvision ? (
+              <button
+                onClick={() => setCreating(true)}
+                className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add server
+              </button>
+            ) : (
+              <button
+                disabled
+                title="Requires Engineer or Administrator privileges"
+                className="inline-flex items-center gap-1.5 rounded-md bg-muted px-3 py-2 text-xs font-medium text-muted-foreground cursor-not-allowed opacity-60"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add server
+              </button>
+            )}
+          </div>
         }
       />
 

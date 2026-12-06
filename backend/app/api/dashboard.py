@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Query
 from app.services.dashboard_service import DashboardService
 from app.schemas.health import DashboardSummary, CapacityForecastResponse
 from app.schemas.user import UserOut
@@ -36,15 +38,23 @@ def get_dashboard_service(
 
 @router.get("/summary", response_model=DashboardSummary)
 async def get_dashboard_summary(
+    provider: Optional[str] = Query(default=None),
+    source_mode: Optional[str] = Query(default=None, alias="sourceMode"),
     dashboard_service: DashboardService = Depends(get_dashboard_service),
     current_user: UserOut = Depends(require_authenticated),
 ):
-    return await dashboard_service.get_dashboard_summary()
+    return await dashboard_service.get_dashboard_summary(
+        provider=provider, source_mode=source_mode
+    )
 
 
 @router.get("/forecast", response_model=CapacityForecastResponse)
 async def get_capacity_forecast(
+    provider: Optional[str] = Query(default=None),
+    source_mode: Optional[str] = Query(default=None, alias="sourceMode"),
     dashboard_service: DashboardService = Depends(get_dashboard_service),
     current_user: UserOut = Depends(require_authenticated),
 ):
-    return await dashboard_service.get_capacity_forecast()
+    return await dashboard_service.get_capacity_forecast(
+        provider=provider, source_mode=source_mode
+    )

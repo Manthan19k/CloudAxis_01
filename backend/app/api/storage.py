@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from typing import List
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.services.storage_service import StorageService
 from app.schemas.storage import DatastoreCreate, DatastoreUpdate, DatastoreOut, DatastoreListResponse
 from app.schemas.user import UserOut
@@ -24,10 +24,14 @@ def get_storage_service(storage_repo = Depends(get_storage_repo)) -> StorageServ
 async def list_datastores(
     skip: int = 0,
     limit: int = 100,
+    provider: Optional[str] = Query(default=None),
+    source_mode: Optional[str] = Query(default=None, alias="sourceMode"),
     storage_service: StorageService = Depends(get_storage_service),
     current_user: UserOut = Depends(require_authenticated),
 ):
-    datastores = await storage_service.list_datastores(skip=skip, limit=limit)
+    datastores = await storage_service.list_datastores(
+        skip=skip, limit=limit, provider=provider, source_mode=source_mode
+    )
     return DatastoreListResponse(
         items=datastores,
         total=len(datastores),

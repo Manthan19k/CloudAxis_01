@@ -2,6 +2,10 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useAuth } from "@/lib/auth";
 import { usePermissions } from "@/lib/permissions";
 import { useTheme } from "@/lib/theme";
+import { useSourceMode, type SourceMode } from "@/lib/source-mode";
+import { SourceBadge } from "@/components/app/source-badge";
+import { alertsApi, dashboardApi } from "@/lib/api";
+import { useQuery } from "@tanstack/react-query";
 import {
   Activity, AlertTriangle, BarChart3, Bell, Boxes, ChartLine, ChevronRight,
   CircuitBoard, Cloud, Database, FileText, HardDrive, HelpCircle, LayoutDashboard,
@@ -9,7 +13,6 @@ import {
   Sparkles, Sun, User as UserIcon, Users, X,
 } from "lucide-react";
 import { ReactNode, useEffect, useMemo, useState } from "react";
-import { alerts } from "@/lib/mock-data";
 import { toast } from "sonner";
 
 const sections = [
@@ -59,6 +62,7 @@ const sections = [
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, isAuthenticated, ready, logout } = useAuth();
   const { isAdmin } = usePermissions();
+  const { sourceMode, sourceBadge, setSourceMode } = useSourceMode();
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
@@ -69,6 +73,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (ready && !isAuthenticated) nav({ to: "/login" });
   }, [ready, isAuthenticated, nav]);
 
+  const { data: alertsData } = useQuery({
+    queryKey: ["alerts", "topbar", sourceMode],
+    queryFn: () => alertsApi.list(0, 100, sourceMode),
+    enabled: !!user,
+    refetchInterval: 30000,
+  });
+
   const visibleSections = useMemo(() => {
     return sections.filter((sec) => {
       if (sec.label === "Administration") return isAdmin;
@@ -76,10 +87,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     });
   }, [isAdmin]);
 
-  const unread = useMemo(() => alerts.filter((a) => !a.acknowledged).length, []);
+  const unread = useMemo(
+    () => (alertsData?.items || []).filter((a) => !a.acknowledged && !a.resolved).length,
+    [alertsData],
+  );
 
   if (!ready || !user) return <div className="grid min-h-screen place-items-center bg-background text-sm text-muted-foreground">Loading console…</div>;
-
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
@@ -139,6 +152,35 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
           <Breadcrumbs />
           <div className="ml-auto flex items-center gap-2">
+            <div
+              className="hidden items-center gap-1 rounded-lg border border-border bg-card/80 p-0.5 sm:inline-flex"
+              role="group"
+              aria-label="Data source mode"
+            >
+              {(
+                [
+                  { id: "simulation", label: "Simulation" },
+                  { id: "live", label: "Live" },
+                  { id: "all", label: "All Sources" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  onClick={() => {
+                    setSourceMode(opt.id as SourceMode);
+                    toast.info(`Switched telemetry view to ${opt.label}`);
+                  }}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    sourceMode === opt.id
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <SourceBadge label={sourceBadge} />
             <button
               onClick={() => setShowSearch(true)}
               className="hidden items-center gap-2 rounded-lg border border-border bg-card/60 px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground md:inline-flex"
@@ -154,7 +196,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               {theme === "dark" ? <Sun className="h-4.5 w-4.5" /> : <Moon className="h-4.5 w-4.5" />}
             </button>
-            <Link to="/alerts" className="relative rounded-md p-2 text-muted-foreground hover:text-foreground">
+            <Link to="/alerts" className="relative rounded-md p-2 text-muted-foreground hover:text-foreground" title={`${unread} unacknowledged alerts`}>
               <Bell className="h-4.5 w-4.5" />
               {unread > 0 ? (
                 <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-destructive" />
@@ -322,12 +364,14 @@ function GlobalSearch({ onClose }: { onClose: () => void }) {
     { label: "Virtual machines", to: "/infrastructure/vms", icon: Boxes },
     { label: "Storage datastores", to: "/infrastructure/storage", icon: Database },
     { label: "Network devices", to: "/infrastructure/network", icon: Network },
+    { label: "Infrastructure Map", to: "/infrastructure/map", icon: CircuitBoard },
+    { label: "Infrastructure Connections", to: "/infrastructure/connections", icon: Cloud },
     { label: "Active alerts", to: "/alerts", icon: AlertTriangle },
+    { label: "Monitoring", to: "/monitoring", icon: Activity },
     { label: "Reports", to: "/reports", icon: FileText },
     { label: "Analytics", to: "/analytics", icon: BarChart3 },
     { label: "Inventory", to: "/inventory", icon: Package },
     { label: "Users", to: "/users", icon: Users },
-    { label: "Cloud accounts", to: "/settings", icon: Cloud },
   ];
   const filtered = q ? suggestions.filter((s) => s.label.toLowerCase().includes(q.toLowerCase())) : suggestions;
   return (
@@ -339,7 +383,7 @@ function GlobalSearch({ onClose }: { onClose: () => void }) {
             autoFocus
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search servers, VMs, IPs, users, alerts…"
+            placeholder="Search views, connections, servers, alerts…"
             className="flex-1 bg-transparent text-sm outline-none"
           />
           <kbd className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">ESC</kbd>
@@ -366,28 +410,50 @@ function GlobalSearch({ onClose }: { onClose: () => void }) {
 }
 
 function AssistantDrawer({ onClose }: { onClose: () => void }) {
+  const { sourceMode, sourceBadge } = useSourceMode();
+  const { data: summary } = useQuery({
+    queryKey: ["dashboard", "summary", sourceMode],
+    queryFn: () => dashboardApi.getSummary(sourceMode),
+  });
+  const { data: alertsData } = useQuery({
+    queryKey: ["alerts", "assistant", sourceMode],
+    queryFn: () => alertsApi.list(0, 10, sourceMode),
+  });
+
   const [messages, setMessages] = useState<{ role: "user" | "ai"; text: string }[]>([
-    { role: "ai", text: "Hi — I'm CloudAxis AI. Ask me about servers, alerts, or infrastructure health." },
+    {
+      role: "ai",
+      text: `CloudAxis Assistant (read-only summary over ${sourceBadge} API data). Ask about fleet health, storage, or active alerts.`,
+    },
   ]);
   const [input, setInput] = useState("");
-  const canned = (q: string) => {
+
+  const answerFromState = (q: string) => {
     const l = q.toLowerCase();
-    if (l.includes("highest cpu"))
-      return "axis-compute-042 in US-East-1 is currently the busiest at 96% CPU. It's hosting 14 VMs. Consider migrating 3–4 workloads to axis-compute-011.";
-    if (l.includes("offline")) return "3 VMs are offline right now: vm-web-018, vm-worker-032, and vm-cache-071. All three are in Engineering department.";
-    if (l.includes("report")) return "Today's infrastructure report is ready — health 92/100, 4 critical alerts resolved, 0 SLA breaches. Head to Reports to export.";
-    if (l.includes("alert")) return "The top alert is 'CPU utilization above threshold' on axis-core-004 — triggered 12 minutes ago, unassigned. Suggested playbook: scale-out compute pool.";
-    if (l.includes("health"))
-      return "Overall infrastructure health score is 92/100. Storage is trending down (81/100) due to datastore-prod-3 at 91% capacity. Networking and compute are green.";
-    return "I've cross-checked live telemetry and inventory. Try asking: 'which server has the highest CPU?' or 'summarize infrastructure health'.";
+    if (!summary || !summary.hasData) {
+      return `No infrastructure data is currently available in ${sourceBadge} mode. Switch source mode or synchronize a provider connection first.`;
+    }
+    const alerts = (alertsData?.items || []).filter((a) => !a.resolved);
+    if (l.includes("alert")) {
+      if (alerts.length === 0) {
+        return `There are currently 0 unresolved alerts in ${sourceBadge} mode.`;
+      }
+      const top = alerts[0];
+      return `Top active alert (${alerts.length} unresolved total): "${top.title}" on ${top.source || "unknown"} (severity: ${top.severity}).`;
+    }
+    if (l.includes("storage")) {
+      return `${sourceBadge} storage summary: ${summary.usedStorageTb.toFixed(2)} TB used of ${summary.totalStorageTb.toFixed(2)} TB across ${summary.totalDatastores} datastores (${summary.storageUtilizationPct}%).`;
+    }
+    return `${sourceBadge} health summary: Score ${summary.healthScore}/100 (${summary.dataStatus || "ok"}). Fleet has ${summary.healthyServers}/${summary.totalServers} healthy hosts, ${summary.healthyVms}/${summary.totalVms} healthy VMs, and ${summary.unresolvedAlerts} unresolved alerts.`;
   };
+
   const send = () => {
     if (!input.trim()) return;
     const q = input.trim();
-    setMessages((m) => [...m, { role: "user", text: q }]);
+    setMessages((m) => [...m, { role: "user", text: q }, { role: "ai", text: answerFromState(q) }]);
     setInput("");
-    setTimeout(() => setMessages((m) => [...m, { role: "ai", text: canned(q) }]), 400);
   };
+
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-background/60 backdrop-blur" onClick={onClose}>
       <div
@@ -400,8 +466,10 @@ function AssistantDrawer({ onClose }: { onClose: () => void }) {
               <Sparkles className="h-4 w-4" />
             </span>
             <div>
-              <div className="text-sm font-semibold">CloudAxis AI</div>
-              <div className="text-[10px] uppercase tracking-widest text-muted-foreground">grounded on your fleet</div>
+              <div className="text-sm font-semibold">CloudAxis Assistant</div>
+              <div className="text-[10px] uppercase tracking-widest text-muted-foreground">
+                Live API Summary ({sourceBadge})
+              </div>
             </div>
           </div>
           <button onClick={onClose} className="rounded-md p-1 text-muted-foreground hover:text-foreground">
@@ -427,7 +495,7 @@ function AssistantDrawer({ onClose }: { onClose: () => void }) {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && send()}
-              placeholder="Ask about servers, VMs, alerts…"
+              placeholder="Ask about health, storage, or alerts…"
               className="flex-1 rounded-lg border border-border bg-input px-3 py-2 text-sm outline-none focus:border-ring"
             />
             <button onClick={send} className="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground">
@@ -435,7 +503,7 @@ function AssistantDrawer({ onClose }: { onClose: () => void }) {
             </button>
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {["Which server has highest CPU?", "Which VM is offline?", "Summarize infrastructure health"].map((s) => (
+            {["Summarize infrastructure health", "What are the active alerts?", "Check storage capacity"].map((s) => (
               <button
                 key={s}
                 onClick={() => setInput(s)}

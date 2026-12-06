@@ -4,6 +4,8 @@ import { AppShell } from "@/components/app/shell";
 import { PageHeader, StatusPill } from "@/components/app/primitives";
 import { DataTable } from "@/components/app/data-table";
 import { alertsApi, Alert } from "@/lib/api";
+import { useSourceMode } from "@/lib/source-mode";
+import { SourceBadge } from "@/components/app/source-badge";
 import { usePermissions } from "@/lib/permissions";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -22,11 +24,12 @@ export const Route = createFileRoute("/alerts")({
 function Alerts() {
   const queryClient = useQueryClient();
   const { canAckAlerts } = usePermissions();
+  const { sourceMode, sourceBadge } = useSourceMode();
   const [filter, setFilter] = useState<"all" | "critical" | "warning" | "info">("all");
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ["alerts"],
-    queryFn: () => alertsApi.list(),
+    queryKey: ["alerts", sourceMode],
+    queryFn: () => alertsApi.list(0, 100, sourceMode),
   });
 
   const ackMutation = useMutation({
@@ -64,16 +67,19 @@ function Alerts() {
         title="Alert Center"
         subtitle={isLoading ? "Loading alerts…" : `${unacknowledgedCount} unacknowledged`}
         actions={
-          <div className="inline-flex rounded-lg border border-border bg-card p-1">
-            {(["all", "critical", "warning", "info"] as const).map((f) => (
-              <button
-                key={f}
-                onClick={() => setFilter(f)}
-                className={`rounded-md px-3 py-1.5 text-xs capitalize ${filter === f ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
-              >
-                {f}
-              </button>
-            ))}
+          <div className="flex items-center gap-2">
+            <SourceBadge label={sourceBadge} />
+            <div className="inline-flex rounded-lg border border-border bg-card p-1">
+              {(["all", "critical", "warning", "info"] as const).map((f) => (
+                <button
+                  key={f}
+                  onClick={() => setFilter(f)}
+                  className={`rounded-md px-3 py-1.5 text-xs capitalize ${filter === f ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+                >
+                  {f}
+                </button>
+              ))}
+            </div>
           </div>
         }
       />
@@ -107,13 +113,12 @@ function Alerts() {
               render: (a) => (
                 <div className="flex items-center gap-2">
                   <span
-                    className={`grid h-8 w-8 place-items-center rounded-lg ${
-                      a.severity === "critical"
+                    className={`grid h-8 w-8 place-items-center rounded-lg ${a.severity === "critical"
                         ? "bg-destructive/15 text-destructive"
                         : a.severity === "warning"
                           ? "bg-accent/15 text-accent"
                           : "bg-info/15 text-info"
-                    }`}
+                      }`}
                   >
                     <AlertTriangle className="h-4 w-4" />
                   </span>

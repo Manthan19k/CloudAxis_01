@@ -39,6 +39,7 @@ class DiscoveredHost(BaseModel):
     datacenter_name: Optional[str] = None
     cpu_utilization_pct: Optional[float] = None
     memory_utilization_pct: Optional[float] = None
+    network_throughput_gbps: Optional[float] = None
     raw_metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
@@ -58,6 +59,7 @@ class DiscoveredVM(BaseModel):
     datastore_resource_ids: List[str] = Field(default_factory=list)
     cpu_utilization_pct: Optional[float] = None
     memory_utilization_pct: Optional[float] = None
+    network_throughput_gbps: Optional[float] = None
     snapshot_count: int = 0
     raw_metadata: Dict[str, Any] = Field(default_factory=dict)
 
@@ -72,6 +74,21 @@ class DiscoveredDatastore(BaseModel):
     free_bytes: int = 0
     accessible: bool = True
     multiple_host_access: bool = False
+    raw_metadata: Dict[str, Any] = Field(default_factory=dict)
+
+
+class DiscoveredNetworkDevice(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    resource_id: str
+    name: str
+    device_type: str = "Switch"
+    vendor: Optional[str] = None
+    ip_address: Optional[str] = None
+    throughput_gbps: float = 0.0
+    latency_ms: float = 0.0
+    packet_loss: float = 0.0
+    status: str = "healthy"
     raw_metadata: Dict[str, Any] = Field(default_factory=dict)
 
 

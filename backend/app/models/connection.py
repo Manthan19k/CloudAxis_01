@@ -18,11 +18,13 @@ class ProviderType(str, enum.Enum):
 
 
 class ConnectionStatus(str, enum.Enum):
+    CONFIGURED = "configured"
+    TESTING = "testing"
     CONNECTED = "connected"
+    DISCONNECTED = "disconnected"
+    DISABLED = "disabled"
     DEGRADED = "degraded"
     ERROR = "error"
-    DISABLED = "disabled"
-    CONFIGURED = "configured"
 
 
 class InfrastructureConnection(Base):

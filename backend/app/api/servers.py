@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from typing import List
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.services.server_service import ServerService
 from app.schemas.server import ServerCreate, ServerUpdate, ServerOut, ServerListResponse
 from app.schemas.user import UserOut
@@ -24,10 +24,14 @@ def get_server_service(server_repo = Depends(get_server_repo)) -> ServerService:
 async def list_servers(
     skip: int = 0,
     limit: int = 100,
+    provider: Optional[str] = Query(default=None),
+    source_mode: Optional[str] = Query(default=None, alias="sourceMode"),
     server_service: ServerService = Depends(get_server_service),
     current_user: UserOut = Depends(require_authenticated),
 ):
-    servers = await server_service.list_servers(skip=skip, limit=limit)
+    servers = await server_service.list_servers(
+        skip=skip, limit=limit, provider=provider, source_mode=source_mode
+    )
     return ServerListResponse(
         items=servers,
         total=len(servers),

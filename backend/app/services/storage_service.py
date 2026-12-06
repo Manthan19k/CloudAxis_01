@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from typing import List, Optional
 
@@ -24,7 +24,9 @@ class StorageService:
         return None
 
     async def create_datastore(self, datastore_data: DatastoreCreate) -> DatastoreOut:
-        datastore = Datastore(**datastore_data.model_dump())
+        data = datastore_data.model_dump()
+        data.setdefault("provider", "manual")
+        datastore = Datastore(**data)
         created = await self.storage_repo.create(datastore)
         return DatastoreOut.model_validate(created)
 
@@ -40,8 +42,17 @@ class StorageService:
         updated = await self.storage_repo.update(datastore)
         return DatastoreOut.model_validate(updated)
 
-    async def list_datastores(self, *, skip: int = 0, limit: int = 100) -> List[DatastoreOut]:
-        datastores = await self.storage_repo.list_datastores(skip=skip, limit=limit)
+    async def list_datastores(
+        self,
+        *,
+        skip: int = 0,
+        limit: int = 100,
+        provider: Optional[str] = None,
+        source_mode: Optional[str] = None,
+    ) -> List[DatastoreOut]:
+        datastores = await self.storage_repo.list_datastores(
+            skip=skip, limit=limit, provider=provider, source_mode=source_mode
+        )
         return [DatastoreOut.model_validate(ds) for ds in datastores]
 
     async def delete_datastore(self, ds_id: int) -> bool:

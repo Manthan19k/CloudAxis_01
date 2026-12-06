@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from typing import List, Optional
 
@@ -24,7 +24,9 @@ class NetworkService:
         return None
 
     async def create_device(self, device_data: NetworkDeviceCreate) -> NetworkDeviceOut:
-        device = NetworkDevice(**device_data.model_dump())
+        data = device_data.model_dump()
+        data.setdefault("provider", "manual")
+        device = NetworkDevice(**data)
         created = await self.network_repo.create(device)
         return NetworkDeviceOut.model_validate(created)
 
@@ -40,8 +42,17 @@ class NetworkService:
         updated = await self.network_repo.update(device)
         return NetworkDeviceOut.model_validate(updated)
 
-    async def list_devices(self, *, skip: int = 0, limit: int = 100) -> List[NetworkDeviceOut]:
-        devices = await self.network_repo.list_devices(skip=skip, limit=limit)
+    async def list_devices(
+        self,
+        *,
+        skip: int = 0,
+        limit: int = 100,
+        provider: Optional[str] = None,
+        source_mode: Optional[str] = None,
+    ) -> List[NetworkDeviceOut]:
+        devices = await self.network_repo.list_devices(
+            skip=skip, limit=limit, provider=provider, source_mode=source_mode
+        )
         return [NetworkDeviceOut.model_validate(d) for d in devices]
 
     async def delete_device(self, dev_id: int) -> bool:

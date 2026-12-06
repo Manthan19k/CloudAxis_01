@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from typing import List, Optional
 
@@ -24,7 +24,9 @@ class InventoryService:
         return None
 
     async def create_inventory_item(self, item_data: InventoryCreate) -> InventoryOut:
-        item = InventoryItem(**item_data.model_dump())
+        data = item_data.model_dump()
+        data.setdefault("provider", "manual")
+        item = InventoryItem(**data)
         created = await self.inventory_repo.create(item)
         return InventoryOut.model_validate(created)
 
@@ -40,12 +42,31 @@ class InventoryService:
         updated = await self.inventory_repo.update(item)
         return InventoryOut.model_validate(updated)
 
-    async def list_inventory(self, *, skip: int = 0, limit: int = 100) -> List[InventoryOut]:
-        items = await self.inventory_repo.list_inventory(skip=skip, limit=limit)
+    async def list_inventory(
+        self,
+        *,
+        skip: int = 0,
+        limit: int = 100,
+        provider: Optional[str] = None,
+        source_mode: Optional[str] = None,
+    ) -> List[InventoryOut]:
+        items = await self.inventory_repo.list_inventory(
+            skip=skip, limit=limit, provider=provider, source_mode=source_mode
+        )
         return [InventoryOut.model_validate(item) for item in items]
 
-    async def list_inventory_by_category(self, category: str, *, skip: int = 0, limit: int = 100) -> List[InventoryOut]:
-        items = await self.inventory_repo.list_by_category(category, skip=skip, limit=limit)
+    async def list_inventory_by_category(
+        self,
+        category: str,
+        *,
+        skip: int = 0,
+        limit: int = 100,
+        provider: Optional[str] = None,
+        source_mode: Optional[str] = None,
+    ) -> List[InventoryOut]:
+        items = await self.inventory_repo.list_by_category(
+            category, skip=skip, limit=limit, provider=provider, source_mode=source_mode
+        )
         return [InventoryOut.model_validate(item) for item in items]
 
     async def delete_inventory_item(self, inv_id: int) -> bool:

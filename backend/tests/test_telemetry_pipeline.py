@@ -1,9 +1,11 @@
 """Automated test suite for Telemetry Ingestion, Validation, Synchronization, and Deduplicated Alerting."""
+import asyncio
 import datetime as dt
 import math
 import os
 import sys
 import unittest
+from unittest.mock import patch
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BACKEND_DIR)
@@ -19,9 +21,11 @@ from app.models.monitoring import MetricSample
 from app.repositories.alert import AlertRepository
 from app.repositories.connection import ConnectionRepository
 from app.repositories.monitoring import MonitoringRepository
+from app.repositories.network import NetworkRepository
 from app.repositories.server import ServerRepository
 from app.repositories.storage import StorageRepository
 from app.repositories.vm import VMRepository
+from app.repositories.worker_lease import WorkerLeaseRepository
 from app.services.telemetry_service import TelemetryIngestionService
 from tests.test_base import CloudAxisTestCase
 
@@ -311,6 +315,206 @@ class TestTelemetryPipeline(CloudAxisTestCase):
             updated_conn = await conn_repo.get_by_connection_id("CONN-TEST-INGEST")
             self.assertEqual(updated_conn.status, "connected")
             self.assertIsNotNone(updated_conn.last_sync_at)
+
+    async def test_multi_connection_identity_isolation_and_vm_count_sync(self):
+        async with self._test_session_maker() as session:
+            conn_repo = ConnectionRepository(session)
+            srv_repo = ServerRepository(session)
+            vm_repo = VMRepository(session)
+            net_repo = NetworkRepository(session)
+            service = TelemetryIngestionService(
+                connection_repo=conn_repo,
+                monitoring_repo=MonitoringRepository(session),
+                server_repo=srv_repo,
+                vm_repo=vm_repo,
+                storage_repo=StorageRepository(session),
+                network_repo=net_repo,
+                alert_repo=AlertRepository(session),
+            )
+            now = dt.datetime.now(dt.timezone.utc)
+            conn_a = await conn_repo.create(
+                InfrastructureConnection(
+                    connection_id="CONN-ISO-A",
+                    provider_type="mock",
+                    name="Mock Cluster A",
+                    endpoint="https://mock-a.local",
+                    port=443,
+                    verify_ssl=True,
+                    enabled=True,
+                    status="configured",
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            conn_b = await conn_repo.create(
+                InfrastructureConnection(
+                    connection_id="CONN-ISO-B",
+                    provider_type="mock",
+                    name="Mock Cluster B",
+                    endpoint="https://mock-b.local",
+                    port=443,
+                    verify_ssl=True,
+                    enabled=True,
+                    status="configured",
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            await session.commit()
+
+            await service.ingest_from_provider(conn_a)
+            await service.ingest_from_provider(conn_b)
+            await session.commit()
+
+            all_srvs = await srv_repo.list_servers(limit=100)
+            hosts_a = [h for h in all_srvs if h.connection_id == conn_a.id]
+            hosts_b = [h for h in all_srvs if h.connection_id == conn_b.id]
+            self.assertEqual(len(hosts_a), 3)
+            self.assertEqual(len(hosts_b), 3)
+            self.assertEqual({h.id for h in hosts_a}.intersection({h.id for h in hosts_b}), set())
+            self.assertEqual({h.server_id for h in hosts_a}.intersection({h.server_id for h in hosts_b}), set())
+            self.assertEqual({h.provider_resource_id for h in hosts_a}, {"host-101", "host-102", "host-103"})
+            self.assertEqual({h.provider_resource_id for h in hosts_b}, {"host-101", "host-102", "host-103"})
+
+            # vm_count should match assigned VMs on each host
+            total_vm_count_on_hosts_a = sum(h.vm_count for h in hosts_a)
+            vms_a = [v for v in await vm_repo.list_vms(limit=100) if v.connection_id == conn_a.id]
+            self.assertEqual(len(vms_a), 6)
+            self.assertEqual(total_vm_count_on_hosts_a, 6)
+
+            # Network devices should also be synced and scoped per connection
+            nets_a = [n for n in await net_repo.list_devices(limit=100) if n.connection_id == conn_a.id]
+            self.assertEqual(len(nets_a), 2)
+
+    async def test_evaluate_alerts_rejects_invalid_samples(self):
+        async with self._test_session_maker() as session:
+            service = TelemetryIngestionService(
+                connection_repo=ConnectionRepository(session),
+                monitoring_repo=MonitoringRepository(session),
+                server_repo=ServerRepository(session),
+                vm_repo=VMRepository(session),
+                storage_repo=StorageRepository(session),
+                alert_repo=AlertRepository(session),
+                thresholds={"cpu_utilization": 85.0},
+            )
+            bad_nan = NormalizedMetricSample(
+                source="esxi-bad",
+                metric="cpu_utilization",
+                value=float("nan"),
+                unit="%",
+                recorded_at=dt.datetime.now(dt.timezone.utc),
+                provider="mock",
+                resource_id="host-bad",
+                resource_type="host",
+            )
+            bad_oob = NormalizedMetricSample(
+                source="esxi-bad-2",
+                metric="cpu_utilization",
+                value=150.0,
+                unit="%",
+                recorded_at=dt.datetime.now(dt.timezone.utc),
+                provider="mock",
+                resource_id="host-bad-2",
+                resource_type="host",
+            )
+            created, resolved = await service.evaluate_alerts([bad_nan, bad_oob])
+            self.assertEqual(created, 0)
+            self.assertEqual(resolved, 0)
+
+    async def test_worker_lease_mutual_exclusion(self):
+        async with self._test_session_maker() as session:
+            lease_repo = WorkerLeaseRepository(session)
+            acquired_a = await lease_repo.try_acquire("telemetry_collector", "worker-A", ttl_seconds=60)
+            self.assertTrue(acquired_a)
+            acquired_b = await lease_repo.try_acquire("telemetry_collector", "worker-B", ttl_seconds=60)
+            self.assertFalse(acquired_b)
+
+            # Owner A can renew explicitly while non-owner cannot
+            renew_a = await lease_repo.renew("telemetry_collector", "worker-A", ttl_seconds=60)
+            self.assertTrue(renew_a)
+            renew_b = await lease_repo.renew("telemetry_collector", "worker-B", ttl_seconds=60)
+            self.assertFalse(renew_b)
+
+            # Worker-B calling release cannot delete Worker-A's lease
+            await lease_repo.release("telemetry_collector", "worker-B")
+            self.assertFalse(await lease_repo.try_acquire("telemetry_collector", "worker-B", ttl_seconds=60))
+
+            # After owner release, Owner B can acquire
+            await lease_repo.release("telemetry_collector", "worker-A")
+            acquired_b_after = await lease_repo.try_acquire("telemetry_collector", "worker-B", ttl_seconds=60)
+            self.assertTrue(acquired_b_after)
+
+    async def test_worker_long_running_iteration_renews_lease_and_blocks_competitor(self):
+        from app.services.telemetry_service import IngestionCycleResult
+        from app.workers.telemetry_worker import TelemetryWorker
+
+        async with self._test_session_maker() as session:
+            conn_repo = ConnectionRepository(session)
+            now = dt.datetime.now(dt.timezone.utc)
+            await conn_repo.create(
+                InfrastructureConnection(
+                    connection_id="CONN-LONG-01",
+                    provider_type="mock",
+                    name="Long Poll Cluster",
+                    endpoint="https://mock-long.local",
+                    port=443,
+                    verify_ssl=True,
+                    enabled=True,
+                    status="configured",
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            await session.commit()
+
+        worker_a = TelemetryWorker(
+            interval=10,
+            session_maker=self._test_session_maker,
+            lease_ttl_seconds=2,
+            heartbeat_interval_seconds=0.1,
+        )
+        worker_b = TelemetryWorker(
+            interval=10,
+            session_maker=self._test_session_maker,
+            lease_ttl_seconds=2,
+            heartbeat_interval_seconds=0.1,
+        )
+
+        renewal_count = 0
+        orig_renew = WorkerLeaseRepository.renew
+
+        async def counted_renew(repo_self, worker_name, owner_id, *, ttl_seconds=90):
+            nonlocal renewal_count
+            ok = await orig_renew(repo_self, worker_name, owner_id, ttl_seconds=ttl_seconds)
+            if ok:
+                renewal_count += 1
+            return ok
+
+        competitor_result = {"ran": -1}
+
+        async def slow_ingest(svc_self, connection):
+            await asyncio.sleep(0.35)
+            competitor_result["ran"] = await worker_b.run_single_iteration()
+            await asyncio.sleep(0.15)
+            res = IngestionCycleResult(connection.connection_id)
+            res.success = True
+            return res
+
+        with (
+            patch.object(WorkerLeaseRepository, "renew", new=counted_renew),
+            patch.object(TelemetryIngestionService, "ingest_from_provider", new=slow_ingest),
+        ):
+            processed = await worker_a.run_single_iteration()
+
+        self.assertEqual(processed, 1)
+        self.assertGreaterEqual(renewal_count, 2)
+        # Concurrent Worker B must be blocked (0 processed) while Worker A held & renewed the lease
+        self.assertEqual(competitor_result["ran"], 0)
+        await worker_a.release_lease()
+        # Once released cleanly, Worker B can acquire the lease
+        async with self._test_session_maker() as session:
+            lease_repo = WorkerLeaseRepository(session)
+            self.assertTrue(await lease_repo.try_acquire(worker_a.LEASE_NAME, worker_b.owner_id, ttl_seconds=30))
 
 
 if __name__ == "__main__":

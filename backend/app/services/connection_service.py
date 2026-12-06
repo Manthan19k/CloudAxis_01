@@ -50,8 +50,9 @@ class ConnectionService:
 
     async def list_connections(self, *, skip: int = 0, limit: int = 100) -> ConnectionListResponse:
         connections = await self.connection_repo.list_connections(skip=skip, limit=limit)
+        total = await self.connection_repo.count_connections()
         items = [self._to_out(c) for c in connections]
-        return ConnectionListResponse(items=items, total=len(items))
+        return ConnectionListResponse(items=items, total=total)
 
     async def get_connection(self, conn_id: int) -> Optional[ConnectionOut]:
         conn = await self.connection_repo.get(conn_id)
@@ -83,7 +84,7 @@ class ConnectionService:
             password_encrypted=enc_pass,
             verify_ssl=data.verify_ssl,
             enabled=data.enabled,
-            status="configured",
+            status="configured" if data.enabled else "disabled",
             created_at=now,
             updated_at=now,
         )
@@ -98,13 +99,26 @@ class ConnectionService:
             return None
 
         update_dict = data.model_dump(exclude_unset=True)
+        credentials_changed = False
         if "password" in update_dict:
             pwd = update_dict.pop("password")
             if pwd:
                 conn.password_encrypted = encrypt_secret(pwd)
+                credentials_changed = True
+
+        if any(k in update_dict for k in ("endpoint", "port", "username", "verify_ssl")):
+            credentials_changed = True
 
         for k, v in update_dict.items():
             setattr(conn, k, v)
+
+        if "enabled" in update_dict:
+            if not conn.enabled:
+                conn.status = "disabled"
+            elif conn.status == "disabled":
+                conn.status = "configured"
+        elif credentials_changed and conn.enabled:
+            conn.status = "configured"
 
         conn.updated_at = dt.datetime.now(dt.timezone.utc)
         updated = await self.connection_repo.update(conn)
@@ -122,6 +136,9 @@ class ConnectionService:
         if not conn:
             raise NotFoundError(f"Connection #{conn_id} not found.")
 
+        # Mark connection as actively testing while probing endpoint
+        await self.connection_repo.update_sync_status(conn, "testing")
+
         decrypted_password = decrypt_secret(conn.password_encrypted or "")
         provider = ProviderRegistry.create_provider(
             provider_type=conn.provider_type,
@@ -136,7 +153,15 @@ class ConnectionService:
             res = await provider.test_connection()
 
         # Update status in db
-        new_status = "connected" if res.success else "error"
+        if not conn.enabled:
+            new_status = "disabled"
+        elif res.success:
+            new_status = "connected"
+        elif "timeout" in res.message.lower() or "connect" in res.message.lower():
+            new_status = "disconnected"
+        else:
+            new_status = "error"
+
         await self.connection_repo.update_sync_status(
             conn, new_status, last_error=None if res.success else res.message
         )

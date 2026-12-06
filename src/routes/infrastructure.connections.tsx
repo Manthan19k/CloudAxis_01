@@ -19,6 +19,9 @@ import {
   Boxes,
   HardDrive,
   Activity,
+  Pencil,
+  Power,
+  Info,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -34,8 +37,18 @@ export const Route = createFileRoute("/infrastructure/connections")({
 
 function ConnectionsView() {
   const queryClient = useQueryClient();
-  const { isAdmin, canProvision, role } = usePermissions();
+  const { isAdmin, canProvision } = usePermissions();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [editingConn, setEditingConn] = useState<InfrastructureConnection | null>(null);
+  const [editForm, setEditForm] = useState({
+    name: "",
+    endpoint: "",
+    port: 443,
+    username: "",
+    password: "",
+    verifySsl: true,
+    enabled: true,
+  });
   const [testingId, setTestingId] = useState<number | null>(null);
   const [syncingId, setSyncingId] = useState<number | null>(null);
   const [testResult, setTestResult] = useState<{ id: number; res: ConnectionTestResult } | null>(null);
@@ -85,6 +98,33 @@ function ConnectionsView() {
     },
   });
 
+  const updateMutation = useMutation({
+    mutationFn: ({ id, body }: { id: number; body: Record<string, any> }) =>
+      connectionsApi.update(id, body),
+    onSuccess: () => {
+      toast.success("Connection updated.");
+      setEditingConn(null);
+      queryClient.invalidateQueries({ queryKey: ["connections"] });
+    },
+    onError: (err: any) => {
+      toast.error(err.message || "Failed to update connection.");
+    },
+  });
+
+  const openEdit = (conn: InfrastructureConnection) => {
+    setIsCreateOpen(false);
+    setEditingConn(conn);
+    setEditForm({
+      name: conn.name,
+      endpoint: conn.endpoint,
+      port: conn.port,
+      username: conn.username || "",
+      password: "",
+      verifySsl: conn.verifySsl,
+      enabled: conn.enabled,
+    });
+  };
+
   const deleteMutation = useMutation({
     mutationFn: (id: number) => connectionsApi.delete(id),
     onSuccess: () => {
@@ -126,7 +166,10 @@ function ConnectionsView() {
         queryClient.invalidateQueries({ queryKey: ["servers"] });
         queryClient.invalidateQueries({ queryKey: ["vms"] });
         queryClient.invalidateQueries({ queryKey: ["storage"] });
+        queryClient.invalidateQueries({ queryKey: ["network"] });
+        queryClient.invalidateQueries({ queryKey: ["inventory"] });
         queryClient.invalidateQueries({ queryKey: ["monitoring"] });
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] });
         queryClient.invalidateQueries({ queryKey: ["alerts"] });
       } else {
         toast.error(`Sync error: ${res.message}`);
@@ -294,6 +337,131 @@ function ConnectionsView() {
         </Card>
       )}
 
+      {/* Edit Connection Inline Card */}
+      {editingConn && (
+        <Card className="mb-6 border-info/30 p-6 shadow-lg">
+          <div className="flex items-center justify-between border-b border-border pb-3">
+            <div className="flex items-center gap-2">
+              <Pencil className="h-4 w-4 text-info" />
+              <h3 className="text-sm font-semibold">Edit Connection: {editingConn.name}</h3>
+            </div>
+            <button
+              onClick={() => setEditingConn(null)}
+              className="text-xs text-muted-foreground hover:text-foreground"
+            >
+              Cancel
+            </button>
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const payload: Record<string, any> = {
+                name: editForm.name,
+                endpoint: editForm.endpoint,
+                port: editForm.port,
+                username: editForm.username,
+                verifySsl: editForm.verifySsl,
+                enabled: editForm.enabled,
+              };
+              if (editForm.password.trim()) {
+                payload.password = editForm.password;
+              }
+              updateMutation.mutate({ id: editingConn.id, body: payload });
+            }}
+            className="mt-4 grid gap-4 sm:grid-cols-2"
+          >
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Connection Name</label>
+              <input
+                type="text"
+                required
+                value={editForm.name}
+                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Endpoint Host / URL</label>
+              <input
+                type="text"
+                required
+                value={editForm.endpoint}
+                onChange={(e) => setEditForm({ ...editForm, endpoint: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Port</label>
+              <input
+                type="number"
+                min={1}
+                max={65535}
+                value={editForm.port}
+                onChange={(e) => setEditForm({ ...editForm, port: parseInt(e.target.value) || 443 })}
+                className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Username</label>
+              <input
+                type="text"
+                value={editForm.username}
+                onChange={(e) => setEditForm({ ...editForm, username: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">
+                New Password (leave blank to keep existing)
+              </label>
+              <input
+                type="password"
+                value={editForm.password}
+                onChange={(e) => setEditForm({ ...editForm, password: e.target.value })}
+                placeholder="Unchanged"
+                className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+            </div>
+            <div className="flex items-center gap-6 sm:col-span-2">
+              <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editForm.verifySsl}
+                  onChange={(e) => setEditForm({ ...editForm, verifySsl: e.target.checked })}
+                  className="rounded border-border"
+                />
+                Verify TLS/SSL Certificate
+              </label>
+              <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editForm.enabled}
+                  onChange={(e) => setEditForm({ ...editForm, enabled: e.target.checked })}
+                  className="rounded border-border"
+                />
+                Enabled for Collection
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 sm:col-span-2 pt-2 border-t border-border">
+              <button
+                type="button"
+                onClick={() => setEditingConn(null)}
+                className="rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-muted"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={updateMutation.isPending}
+                className="rounded-lg bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+              >
+                {updateMutation.isPending ? "Saving..." : "Update Connection"}
+              </button>
+            </div>
+          </form>
+        </Card>
+      )}
+
       {/* Main List */}
       {isLoading ? (
         <div className="grid gap-4">
@@ -342,8 +510,12 @@ function ConnectionsView() {
       ) : (
         <div className="grid gap-4">
           {connections.map((conn) => {
-            const isConnected = conn.status === "connected";
-            const isErrorState = conn.status === "error";
+            const effectiveStatus = testingId === conn.id ? "testing" : !conn.enabled ? "disabled" : conn.status;
+            const isConnected = effectiveStatus === "connected";
+            const isTesting = effectiveStatus === "testing";
+            const isDisconnected = effectiveStatus === "disconnected";
+            const isDisabled = effectiveStatus === "disabled";
+            const isErrorState = effectiveStatus === "error";
 
             return (
               <Card key={conn.id} className="p-5 transition hover:border-primary/40">
@@ -358,7 +530,17 @@ function ConnectionsView() {
                         <span className="rounded-md bg-muted px-2 py-0.5 text-[10px] font-mono font-medium uppercase text-muted-foreground">
                           {conn.providerType}
                         </span>
-                        {isConnected ? (
+                        {conn.providerType === "mock" && (
+                          <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-500">
+                            Simulated
+                          </span>
+                        )}
+                        {isTesting ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-info/30 bg-info/10 px-2 py-0.5 text-[10px] font-medium text-info">
+                            <RefreshCw className="h-2.5 w-2.5 animate-spin" />
+                            Testing
+                          </span>
+                        ) : isConnected ? (
                           <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-500">
                             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
                             Connected
@@ -368,14 +550,17 @@ function ConnectionsView() {
                             <AlertCircle className="h-3 w-3" />
                             Error
                           </span>
-                        ) : (
-                          <span className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-                            {conn.status}
+                        ) : isDisconnected ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-500">
+                            Disconnected
                           </span>
-                        )}
-                        {!conn.enabled && (
-                          <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-500">
+                        ) : isDisabled ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
                             Disabled
+                          </span>
+                        ) : (
+                          <span className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-medium capitalize text-muted-foreground">
+                            {conn.status}
                           </span>
                         )}
                       </div>
@@ -422,7 +607,8 @@ function ConnectionsView() {
 
                         <button
                           onClick={() => handleSync(conn)}
-                          disabled={syncingId === conn.id}
+                          disabled={syncingId === conn.id || !conn.enabled}
+                          title={!conn.enabled ? "Enable connection before syncing" : "Synchronize now"}
                           className="inline-flex items-center gap-1.5 rounded-lg bg-accent/20 border border-accent/40 px-3 py-1.5 text-xs font-medium text-accent-foreground hover:bg-accent/30 disabled:opacity-50"
                         >
                           <Play className={`h-3.5 w-3.5 ${syncingId === conn.id ? "animate-pulse" : ""}`} />
@@ -436,17 +622,43 @@ function ConnectionsView() {
                     )}
 
                     {isAdmin && (
-                      <button
-                        onClick={() => {
-                          if (confirm(`Are you sure you want to delete connection '${conn.name}'?`)) {
-                            deleteMutation.mutate(conn.id);
+                      <>
+                        <button
+                          onClick={() => openEdit(conn)}
+                          className="rounded-lg border border-border p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                          title="Edit connection"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          onClick={() =>
+                            updateMutation.mutate({
+                              id: conn.id,
+                              body: { enabled: !conn.enabled },
+                            })
                           }
-                        }}
-                        className="rounded-lg border border-destructive/30 p-1.5 text-destructive hover:bg-destructive/10"
-                        title="Delete connection"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                          disabled={updateMutation.isPending}
+                          className={`rounded-lg border p-1.5 transition-colors ${
+                            conn.enabled
+                              ? "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+                              : "border-emerald-500/30 text-emerald-500 hover:bg-emerald-500/10"
+                          }`}
+                          title={conn.enabled ? "Disable collection" : "Enable collection"}
+                        >
+                          <Power className="h-4 w-4" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (confirm(`Are you sure you want to delete connection '${conn.name}'?`)) {
+                              deleteMutation.mutate(conn.id);
+                            }
+                          }}
+                          className="rounded-lg border border-destructive/30 p-1.5 text-destructive hover:bg-destructive/10"
+                          title="Delete connection"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -496,6 +708,16 @@ function ConnectionsView() {
           })}
         </div>
       )}
+
+      <Card className="mt-6 border-border/70 bg-card/60 p-4 text-xs text-muted-foreground">
+        <div className="flex items-start gap-2.5">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-info" />
+          <div>
+            <span className="font-medium text-foreground">VMware REST Telemetry Note:</span>{" "}
+            vCenter REST connections discover hosts, VMs, and datastore capacity metrics natively. Host and VM compute time-series (CPU/Memory) depend on vSphere PerformanceManager (planned for Phase 9) and require a reachable vCenter endpoint; use Simulation mode or a Mock connection to validate dynamic telemetry offline.
+          </div>
+        </div>
+      </Card>
     </>
   );
 }

@@ -1,12 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/app/shell";
 import { Card, PageHeader, StatusPill } from "@/components/app/primitives";
-import { storageApi, Datastore } from "@/lib/api";
+import { monitoringApi, storageApi, Datastore } from "@/lib/api";
+import { useSourceMode } from "@/lib/source-mode";
+import { SourceBadge } from "@/components/app/source-badge";
 import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { seriesTimeline } from "@/lib/mock-data";
 
 export const Route = createFileRoute("/infrastructure/storage")({
   head: () => ({ meta: [{ title: "Storage — CloudAxis" }] }),
@@ -18,15 +19,23 @@ export const Route = createFileRoute("/infrastructure/storage")({
 });
 
 function Storage() {
-  const trend = seriesTimeline(24, 60, 20, 33);
+  const { sourceMode, sourceBadge } = useSourceMode();
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ["storage"],
-    queryFn: () => storageApi.list(),
+    queryKey: ["storage", sourceMode],
+    queryFn: () => storageApi.list(0, 100, sourceMode),
+  });
+
+  const { data: timelineData } = useQuery({
+    queryKey: ["monitoring", "timeline", 24, sourceMode],
+    queryFn: () => monitoringApi.getTimeline(24, sourceMode),
   });
 
   const datastores: Datastore[] = data?.items || [];
   const totalProvisionedTB = datastores.reduce((s, d) => s + (d.capacityTB || 0), 0);
+  const trend = (timelineData?.points || []).filter(
+    (pt) => pt.storage !== null && pt.storage !== undefined,
+  );
 
   return (
     <>
@@ -38,24 +47,31 @@ function Storage() {
             ? "Loading datastores…"
             : `${datastores.length} datastores · ${totalProvisionedTB.toFixed(1)} TB provisioned`
         }
+        actions={<SourceBadge label={sourceBadge} />}
       />
       <Card className="mb-6">
         <div className="mb-2 text-sm font-semibold">Aggregate capacity trend (24h)</div>
         <div className="h-56">
-          <ResponsiveContainer>
-            <AreaChart data={trend}>
-              <defs>
-                <linearGradient id="stor" x1="0" x2="0" y1="0" y2="1">
-                  <stop offset="0%" stopColor="var(--color-info)" stopOpacity={0.5} />
-                  <stop offset="100%" stopColor="var(--color-info)" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <XAxis dataKey="t" stroke="var(--color-muted-foreground)" fontSize={10} />
-              <YAxis stroke="var(--color-muted-foreground)" fontSize={10} />
-              <Tooltip contentStyle={{ background: "var(--color-popover)", border: "1px solid var(--color-border)", borderRadius: 12 }} />
-              <Area type="monotone" dataKey="storage" stroke="var(--color-info)" fill="url(#stor)" strokeWidth={2} />
-            </AreaChart>
-          </ResponsiveContainer>
+          {trend.length > 0 ? (
+            <ResponsiveContainer>
+              <AreaChart data={trend}>
+                <defs>
+                  <linearGradient id="stor" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stopColor="var(--color-info)" stopOpacity={0.5} />
+                    <stop offset="100%" stopColor="var(--color-info)" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <XAxis dataKey="t" stroke="var(--color-muted-foreground)" fontSize={10} />
+                <YAxis stroke="var(--color-muted-foreground)" fontSize={10} domain={[0, 100]} unit="%" />
+                <Tooltip contentStyle={{ background: "var(--color-popover)", border: "1px solid var(--color-border)", borderRadius: 12 }} />
+                <Area type="monotone" dataKey="storage" stroke="var(--color-info)" fill="url(#stor)" strokeWidth={2} connectNulls />
+              </AreaChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="grid h-full place-items-center rounded-xl border border-dashed border-border text-xs text-muted-foreground">
+              No storage utilization telemetry recorded in {sourceBadge}.
+            </div>
+          )}
         </div>
       </Card>
 

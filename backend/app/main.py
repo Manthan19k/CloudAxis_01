@@ -25,9 +25,10 @@ async def lifespan(app: FastAPI):
         from app.dependencies import (
             get_user_repo, get_server_repo, get_vm_repo, get_storage_repo,
             get_network_repo, get_alert_repo, get_monitoring_repo, get_inventory_repo,
-            async_session_maker
+            get_connection_repo, async_session_maker
         )
         from app.services.seed_service import SeedService
+        from app.services.telemetry_service import TelemetryIngestionService
         
         print("Initializing database...")
         async with engine.begin() as conn:
@@ -35,17 +36,36 @@ async def lifespan(app: FastAPI):
             
         print("Seeding database...")
         async with async_session_maker() as session:
+            srv_repo = get_server_repo(session)
+            vm_repo = get_vm_repo(session)
+            strg_repo = get_storage_repo(session)
+            net_repo = get_network_repo(session)
+            alt_repo = get_alert_repo(session)
+            mon_repo = get_monitoring_repo(session)
+            conn_repo = get_connection_repo(session)
             seed_service = SeedService(
                 user_repo=get_user_repo(session),
-                server_repo=get_server_repo(session),
-                vm_repo=get_vm_repo(session),
-                storage_repo=get_storage_repo(session),
-                network_repo=get_network_repo(session),
-                alert_repo=get_alert_repo(session),
-                monitoring_repo=get_monitoring_repo(session),
-                inventory_repo=get_inventory_repo(session)
+                server_repo=srv_repo,
+                vm_repo=vm_repo,
+                storage_repo=strg_repo,
+                network_repo=net_repo,
+                alert_repo=alt_repo,
+                monitoring_repo=mon_repo,
+                inventory_repo=get_inventory_repo(session),
+                connection_repo=conn_repo,
             )
             await seed_service.seed_all()
+            telemetry_svc = TelemetryIngestionService(
+                connection_repo=conn_repo,
+                monitoring_repo=mon_repo,
+                server_repo=srv_repo,
+                vm_repo=vm_repo,
+                storage_repo=strg_repo,
+                alert_repo=alt_repo,
+                network_repo=net_repo,
+                thresholds=settings.alert_thresholds,
+            )
+            await seed_service.ensure_initial_simulation_sync(telemetry_svc)
             await session.commit()
             
     yield

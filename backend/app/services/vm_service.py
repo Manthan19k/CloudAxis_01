@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from typing import List, Optional
 
@@ -24,7 +24,9 @@ class VMService:
         return None
 
     async def create_vm(self, vm_data: VMCreate) -> VMOut:
-        vm = VirtualMachine(**vm_data.model_dump())
+        data = vm_data.model_dump()
+        data.setdefault("provider", "manual")
+        vm = VirtualMachine(**data)
         created = await self.vm_repo.create(vm)
         return VMOut.model_validate(created)
 
@@ -40,8 +42,17 @@ class VMService:
         updated = await self.vm_repo.update(vm)
         return VMOut.model_validate(updated)
 
-    async def list_vms(self, *, skip: int = 0, limit: int = 100) -> List[VMOut]:
-        vms = await self.vm_repo.list_vms(skip=skip, limit=limit)
+    async def list_vms(
+        self,
+        *,
+        skip: int = 0,
+        limit: int = 100,
+        provider: Optional[str] = None,
+        source_mode: Optional[str] = None,
+    ) -> List[VMOut]:
+        vms = await self.vm_repo.list_vms(
+            skip=skip, limit=limit, provider=provider, source_mode=source_mode
+        )
         return [VMOut.model_validate(vm) for vm in vms]
 
     async def list_vms_by_server(self, server_id: int, *, skip: int = 0, limit: int = 100) -> List[VMOut]:

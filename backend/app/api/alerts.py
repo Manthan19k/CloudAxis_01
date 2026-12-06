@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from typing import List
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.services.alert_service import AlertService
 from app.schemas.alert import AlertCreate, AlertUpdate, AlertOut, AlertListResponse
 from app.schemas.user import UserOut
@@ -25,10 +25,14 @@ def get_alert_service(alert_repo = Depends(get_alert_repo)) -> AlertService:
 async def list_alerts(
     skip: int = 0,
     limit: int = 100,
+    provider: Optional[str] = Query(default=None),
+    source_mode: Optional[str] = Query(default=None, alias="sourceMode"),
     alert_service: AlertService = Depends(get_alert_service),
     current_user: UserOut = Depends(require_authenticated),
 ):
-    alerts = await alert_service.list_alerts(skip=skip, limit=limit)
+    alerts = await alert_service.list_alerts(
+        skip=skip, limit=limit, provider=provider, source_mode=source_mode
+    )
     return AlertListResponse(
         items=alerts,
         total=len(alerts),
@@ -104,10 +108,14 @@ async def list_alerts_by_severity(
     severity: str,
     skip: int = 0,
     limit: int = 100,
+    provider: Optional[str] = Query(default=None),
+    source_mode: Optional[str] = Query(default=None, alias="sourceMode"),
     alert_service: AlertService = Depends(get_alert_service),
     current_user: UserOut = Depends(require_authenticated),
 ):
-    alerts = await alert_service.list_alerts_by_severity(severity, skip=skip, limit=limit)
+    alerts = await alert_service.list_alerts_by_severity(
+        severity, skip=skip, limit=limit, provider=provider, source_mode=source_mode
+    )
     return AlertListResponse(
         items=alerts,
         total=len(alerts),

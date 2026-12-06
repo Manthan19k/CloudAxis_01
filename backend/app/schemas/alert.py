@@ -39,6 +39,12 @@ class AlertOut(AlertBase):
     acknowledged: bool
     resolved: bool
     time: Optional[str] = None
+    connection_id: Optional[int] = Field(default=None, alias="connectionId")
+    provider: Optional[str] = None
+    metric_name: Optional[str] = Field(default=None, alias="metricName")
+    observed_value: Optional[float] = Field(default=None, alias="observedValue")
+    threshold_value: Optional[float] = Field(default=None, alias="thresholdValue")
+    resolved_at: Optional[dt.datetime] = Field(default=None, alias="resolvedAt")
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 

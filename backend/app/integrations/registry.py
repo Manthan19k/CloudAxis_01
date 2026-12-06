@@ -19,9 +19,10 @@ _PROVIDER_FACTORIES: Dict[str, Type[BaseInfrastructureProvider]] = {
 
 
 def get_cipher(secret_key: Optional[str] = None) -> Fernet:
-    """Derive a secure Fernet key from the application secret key."""
+    """Derive a secure Fernet key from CREDENTIALS_SECRET_KEY (or fallback secret_key)."""
     if not secret_key:
-        secret_key = get_settings().secret_key
+        settings = get_settings()
+        secret_key = settings.credentials_secret_key or settings.secret_key
     key = base64.urlsafe_b64encode(hashlib.sha256(secret_key.encode("utf-8")).digest())
     return Fernet(key)
 
@@ -35,14 +36,23 @@ def encrypt_secret(plain_secret: str, secret_key: Optional[str] = None) -> str:
 
 
 def decrypt_secret(encrypted_secret: str, secret_key: Optional[str] = None) -> str:
-    """Decrypt an encrypted secret at rest."""
+    """Decrypt an encrypted secret at rest, with legacy secret_key fallback."""
     if not encrypted_secret:
         return ""
     cipher = get_cipher(secret_key)
     try:
         return cipher.decrypt(encrypted_secret.encode("utf-8")).decode("utf-8")
     except Exception:
-        # Fallback if secret was unencrypted
+        # Try legacy JWT secret_key fallback if CREDENTIALS_SECRET_KEY was recently introduced
+        if not secret_key:
+            settings = get_settings()
+            if settings.credentials_secret_key and settings.credentials_secret_key != settings.secret_key:
+                try:
+                    legacy_cipher = get_cipher(settings.secret_key)
+                    return legacy_cipher.decrypt(encrypted_secret.encode("utf-8")).decode("utf-8")
+                except Exception:
+                    pass
+        # Fallback if secret was stored unencrypted in legacy rows
         return encrypted_secret
 
 

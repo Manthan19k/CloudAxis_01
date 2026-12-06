@@ -37,6 +37,9 @@ class DatastoreOut(DatastoreBase):
     ds_id: str = Field(..., alias="dsId")
     free_tb: float = Field(default=0.0, alias="freeTB")
     utilization_pct: float = Field(default=0.0, alias="utilizationPct")
+    connection_id: Optional[int] = Field(default=None, alias="connectionId")
+    provider: Optional[str] = None
+    provider_resource_id: Optional[str] = Field(default=None, alias="providerResourceId")
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 import datetime as dt
 import enum
 
-from sqlalchemy import Column, DateTime, Float, Integer, String
+from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped
 
 from app.core.database import Base
@@ -37,6 +37,13 @@ class Datastore(Base):
     location: Mapped[str] = Column(String(64), nullable=True)
 
     # Infrastructure provider synchronization
+    connection_id: Mapped[int] = Column(
+        Integer,
+        ForeignKey("infrastructure_connections.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    provider: Mapped[str] = Column(String(32), nullable=True, index=True)
     provider_resource_id: Mapped[str] = Column(String(120), nullable=True, index=True)
     last_sync_at: Mapped[dt.datetime] = Column(DateTime(timezone=True), nullable=True)
 

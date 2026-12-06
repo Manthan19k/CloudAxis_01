@@ -1,7 +1,7 @@
 # Phase 8 Implementation Plan — Reliable Simulation Mode & Live-Provider Readiness
 
-**Status:** **`PLANNED / NOT STARTED`**  
-**Target Branch:** `main` (from Phase 7 commit `b4430b4`)  
+**Status:** **`COMPLETED (UNCOMMITTED WORKING TREE — VERIFIED)`**  
+**Target Branch:** `main` (from commit `7683090`, atop Phase 7 `b4430b4`)  
 **Scope:** Remediate all Phase 7 audit/inspection findings, align local SQLite schema safely, implement dynamic backend simulation with Simulation/Live/All Sources mode switching, eliminate remaining hardcoded frontend mock data, and harden multi-connection telemetry and VMware readiness.
 
 ---
@@ -121,15 +121,17 @@
 
 ## 4. Phase 8 Acceptance Criteria
 
-- [ ] `backend/cloudaxis.db` safely migrated to latest Alembic head with all 796 baseline rows preserved and verified.
-- [ ] Zero imports of `src/lib/mock-data.ts` remain in `dashboard.tsx`, `infrastructure.storage.tsx`, `infrastructure.map.tsx`, or `shell.tsx`.
-- [ ] `DashboardService.get_dashboard_summary()` and `get_capacity_forecast()` compute values from actual DB inventory/metrics (no hardcoded `95` or `50 + i*5`).
-- [ ] `MockInfrastructureProvider` supports realistic time-varying metrics while preserving deterministic mode for tests.
-- [ ] Monitoring endpoints support `provider` / source-mode filtering, >1h `lastIngestionAt`, and multi-day date bucketing.
-- [ ] Frontend exposes explicit **Simulation / Live / All Sources** switching with truthful empty states in Live mode.
-- [ ] `monitoring.tsx` plots real `storage_utilization` and network series when available instead of flat inventory snapshots.
-- [ ] `TelemetryIngestionService` isolates resources per connection, updates `vm_count`, and only evaluates alerts on validated samples.
-- [ ] `infrastructure.connections.tsx` supports Edit and Enable/Disable actions via `PUT /api/v1/connections/{id}`.
-- [ ] `CREDENTIALS_SECRET_KEY`, link-local SSRF filtering, `ConnectionUpdate` validation, and `TelemetryWorker` concurrency lock are implemented and tested.
-- [ ] All backend tests, frontend tests, `npx tsc --noEmit`, and `npm run build` pass with exit code 0 after final edits.
-- [ ] `IMPLEMENTATION_MASTER.md`, `IMPLEMENTATION_LOG.md`, and `PHASE_08_PLAN.md` updated accordingly.
+- [x] `backend/cloudaxis.db` safely migrated to latest Alembic head (`002_phase8_updates`) with all 796 baseline rows preserved and verified.
+- [x] Zero imports of `src/lib/mock-data.ts` remain in `dashboard.tsx`, `infrastructure.storage.tsx`, `infrastructure.map.tsx`, or `shell.tsx` (verified zero across all of `src/`).
+- [x] `DashboardService.get_dashboard_summary()` and `get_capacity_forecast()` compute values from actual DB inventory/metrics (no hardcoded `95` or `50 + i*5`).
+- [x] `MockInfrastructureProvider` supports realistic time-varying metrics while preserving deterministic mode for tests.
+- [x] Monitoring endpoints support `provider` / `sourceMode` filtering, >1h `lastIngestionAt`, and multi-day date bucketing.
+- [x] Frontend exposes explicit **Simulation / Live / All Sources** switching with truthful empty states in Live mode.
+- [x] `monitoring.tsx` plots real `storage_utilization` and `network_throughput` series when available instead of flat inventory snapshots.
+- [x] `TelemetryIngestionService` isolates resources per connection, updates `vm_count`, and only evaluates alerts on validated samples.
+- [x] `infrastructure.connections.tsx` supports Edit and Enable/Disable actions via `PUT /api/v1/connections/{id}`.
+- [x] `CREDENTIALS_SECRET_KEY`, link-local SSRF filtering, `ConnectionUpdate` validation, and `TelemetryWorker` concurrency lock + conditional heartbeat renewal are implemented and tested.
+- [x] `SeedService.ensure_initial_simulation_sync()` safely initializes cold-start simulation idempotently when enabled, while `source_filter.py` consistently excludes `NULL`/unknown providers from `simulation` and `live`.
+- [x] `dashboard.tsx` renders dedicated loading, error, empty, and stale states cleanly (`evaluateDashboardViewState`).
+- [x] All backend tests (**60/60**), frontend tests (**42/42**), `npx tsc --noEmit`, and `npm run build` pass with exit code 0 after final edits.
+- [x] `IMPLEMENTATION_MASTER.md`, `IMPLEMENTATION_LOG.md`, and `PHASE_08_PLAN.md` updated accordingly.

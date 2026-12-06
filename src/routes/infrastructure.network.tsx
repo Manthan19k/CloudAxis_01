@@ -3,6 +3,8 @@ import { AppShell } from "@/components/app/shell";
 import { PageHeader, StatusPill } from "@/components/app/primitives";
 import { DataTable } from "@/components/app/data-table";
 import { networkApi, NetworkDevice } from "@/lib/api";
+import { useSourceMode } from "@/lib/source-mode";
+import { SourceBadge } from "@/components/app/source-badge";
 import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertCircle, Network as NetIcon, RefreshCw } from "lucide-react";
@@ -17,9 +19,10 @@ export const Route = createFileRoute("/infrastructure/network")({
 });
 
 function Networking() {
+  const { sourceMode, sourceBadge } = useSourceMode();
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ["network"],
-    queryFn: () => networkApi.list(),
+    queryKey: ["network", sourceMode],
+    queryFn: () => networkApi.list(0, 100, sourceMode),
   });
 
   const devices: NetworkDevice[] = data?.items || [];
@@ -30,6 +33,7 @@ function Networking() {
         eyebrow="Infrastructure"
         title="Networking"
         subtitle={isLoading ? "Loading network devices…" : `${devices.length} network devices`}
+        actions={<SourceBadge label={sourceBadge} />}
       />
 
       {isLoading ? (

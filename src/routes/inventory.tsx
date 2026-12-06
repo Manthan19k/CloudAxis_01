@@ -3,6 +3,8 @@ import { AppShell } from "@/components/app/shell";
 import { PageHeader, StatusPill } from "@/components/app/primitives";
 import { DataTable } from "@/components/app/data-table";
 import { inventoryApi, InventoryItem } from "@/lib/api";
+import { useSourceMode } from "@/lib/source-mode";
+import { SourceBadge } from "@/components/app/source-badge";
 import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertCircle, Package, RefreshCw } from "lucide-react";
@@ -17,9 +19,10 @@ export const Route = createFileRoute("/inventory")({
 });
 
 function Inventory() {
+  const { sourceMode, sourceBadge } = useSourceMode();
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ["inventory"],
-    queryFn: () => inventoryApi.list(),
+    queryKey: ["inventory", sourceMode],
+    queryFn: () => inventoryApi.list(0, 100, sourceMode),
   });
 
   const rows: InventoryItem[] = data?.items || [];
@@ -30,6 +33,7 @@ function Inventory() {
         eyebrow="Operations"
         title="Asset Inventory"
         subtitle={isLoading ? "Loading tracked assets…" : `${rows.length} tracked assets`}
+        actions={<SourceBadge label={sourceBadge} />}
       />
 
       {isLoading ? (

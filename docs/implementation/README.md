@@ -10,7 +10,7 @@ This directory (`docs/implementation/`) is the permanent engineering record and 
 |---|---|
 | [`IMPLEMENTATION_MASTER.md`](./IMPLEMENTATION_MASTER.md) | Living architecture reference, system inventory, security model, completed phases, verified status matrix, known limitations, and roadmap. |
 | [`IMPLEMENTATION_LOG.md`](./IMPLEMENTATION_LOG.md) | Chronological log of all phases, inspections, bug fixes, schema changes, test executions, and Git commits. |
-| [`PHASE_08_PLAN.md`](./PHASE_08_PLAN.md) | Detailed implementation plan and acceptance checklist for **Phase 8: Reliable Simulation Mode & Live-Provider Readiness** (`PLANNED / NOT STARTED`). |
+| [`PHASE_08_PLAN.md`](./PHASE_08_PLAN.md) | Detailed implementation plan and verified acceptance checklist for **Phase 8: Reliable Simulation Mode & Live-Provider Readiness** (**`COMPLETED — Implemented & Verified (Uncommitted Working Tree)`**). |
 | [`PHASE_09_PLAN.md`](./PHASE_09_PLAN.md) | Preliminary roadmap for **Phase 9: Live vSphere Performance Counters, Real-Time Streaming & Multi-Cloud Adapters** (`PLANNED / NOT STARTED`). |
 | [`PHASE_10_PLAN.md`](./PHASE_10_PLAN.md) | Preliminary roadmap for **Phase 10: Enterprise Scale, Predictive Intelligence & Notification Delivery** (`PLANNED / NOT STARTED`). |
 

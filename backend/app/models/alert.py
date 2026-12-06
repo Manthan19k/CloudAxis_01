@@ -29,6 +29,13 @@ class Alert(Base):
     resolved: Mapped[bool] = Column(Boolean, default=False, nullable=False, server_default="0")
     assignee: Mapped[str] = Column(String(120), nullable=True)
 
+    connection_id: Mapped[int] = Column(
+        Integer,
+        ForeignKey("infrastructure_connections.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    provider: Mapped[str] = Column(String(32), nullable=True, index=True)
     dedup_key: Mapped[str] = Column(String(120), nullable=True, index=True)
     metric_name: Mapped[str] = Column(String(64), nullable=True)
     observed_value: Mapped[float] = Column(Float, nullable=True)

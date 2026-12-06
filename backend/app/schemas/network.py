@@ -39,6 +39,9 @@ class NetworkDeviceUpdate(BaseModel):
 class NetworkDeviceOut(NetworkDeviceBase):
     id: int
     dev_id: str = Field(..., alias="devId")
+    connection_id: Optional[int] = Field(default=None, alias="connectionId")
+    provider: Optional[str] = None
+    provider_resource_id: Optional[str] = Field(default=None, alias="providerResourceId")
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 

@@ -27,7 +27,9 @@ engine_kwargs = {
     "future": True,
 }
 
-if "sqlite" not in database_url:
+if "sqlite" in database_url:
+    engine_kwargs["connect_args"] = {"timeout": 30, "check_same_thread": False}
+else:
     engine_kwargs.update({
         "pool_size": settings.db_pool_size,
         "max_overflow": settings.db_max_overflow,

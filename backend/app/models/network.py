@@ -1,7 +1,9 @@
 """Network device model."""
 from __future__ import annotations
 
-from sqlalchemy import Column, Float, Integer, String
+import datetime as dt
+
+from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped
 
 from app.core.database import Base
@@ -20,6 +22,17 @@ class NetworkDevice(Base):
     latency_ms: Mapped[float] = Column(Float, nullable=False, default=0.0)
     packet_loss: Mapped[float] = Column(Float, nullable=False, default=0.0)
     status: Mapped[str] = Column(String(16), nullable=False, default="healthy", index=True)
+
+    # Infrastructure provider synchronization
+    connection_id: Mapped[int] = Column(
+        Integer,
+        ForeignKey("infrastructure_connections.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    provider: Mapped[str] = Column(String(32), nullable=True, index=True)
+    provider_resource_id: Mapped[str] = Column(String(120), nullable=True, index=True)
+    last_sync_at: Mapped[dt.datetime] = Column(DateTime(timezone=True), nullable=True)
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<NetworkDevice id={self.dev_id!r}>"
