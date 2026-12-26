@@ -3,10 +3,10 @@
 This guide describes how to configure, migrate, deploy, and operate CloudAxis in staging and production environments.
 
 > **Current Implementation & Readiness Status**:
-> - **Deployment State**: `LOCAL DEVELOPMENT ENVIRONMENT — NOT YET DEPLOYED TO CLOUD`
-> - **Database Dialect**: SQLite for local development (`backend/cloudaxis.db`); PostgreSQL 15+ configured via `asyncpg` (`CONFIGURED & DOCUMENTED — NOT TESTED AGAINST LIVE POSTGRESQL INSTANCE`).
-> - **Migration Engine**: Alembic configured with baseline migration `001_initial_phase7_baseline.py` covering all 11 core and telemetry tables.
-> - **Telemetry State**: Real-time operational monitoring synchronized with backend database; multi-provider integration engine (VMware vSphere REST + Mock provider for validation) with deduplicated alerts and hysteresis.
+> - **Deployment State**: `LOCAL DEVELOPMENT ENVIRONMENT — PRODUCTION PACKAGING READY (LIVE HARDWARE/PG VALIDATION PENDING)`
+> - **Database Dialect**: SQLite for local development (`backend/cloudaxis.db`); PostgreSQL 15+ via `asyncpg` (`postgresql://`, `postgres://`, and `postgresql+asyncpg://` normalized automatically in both runtime & `alembic/env.py`; **Not executed against live PostgreSQL instance**).
+> - **Migration Engine**: Alembic configured with revisions `001_initial_phase7_baseline.py` -> `002_phase8_schema_updates.py` -> `003_phase9_features.py` (15 tables total including `workspace_settings`, `report_schedules`, `resource_links`, `worker_leases`).
+> - **Telemetry & Real-Time Stream**: Read-only VMware vSphere REST + PerfManager `/sdk` adapter + dynamic Mock simulation provider, deduplicated alerts with hysteresis, and authenticated WebSocket `/api/v1/ws/telemetry` (single-use ticket via `POST /api/v1/auth/ws-ticket`) with HTTP polling fallback.
 
 ---
 
@@ -53,7 +53,7 @@ Ensure the following variables are configured in production:
 
 CloudAxis uses Alembic for declarative schema migrations.
 
-> **Status Notice**: Alembic configuration (`backend/alembic.ini`, `backend/alembic/env.py`) and migration directory structure (`backend/alembic/versions/`) are in place. The initial baseline revision script `backend/alembic/versions/001_initial_phase7_baseline.py` defines all 11 core and telemetry tables. In development environments where tables were created via SQLAlchemy `create_all()`, run `alembic stamp head` to mark current revision, or run `alembic upgrade head` on newly provisioned databases.
+> **Status Notice**: Alembic revisions (`001_initial_phase7_baseline.py`, `002_phase8_schema_updates.py`, `003_phase9_features.py`) manage all 15 application tables incrementally. Before upgrading production or existing `backend/cloudaxis.db` instances, take a database backup and run `alembic upgrade head`. On reverse proxies (Nginx/Caddy/ALB), enable HTTP `Upgrade` / `Connection: upgrade` headers for `/api/v1/ws/telemetry`.
 
 ### Running Migrations Online
 ```bash

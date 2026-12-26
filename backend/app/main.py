@@ -8,9 +8,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
 
 settings = get_settings()
+from app.core.events import telemetry_relay
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import StructuredLoggingMiddleware
-from app.api import auth, health, dashboard, servers, vms, storage, network, alerts, monitoring, inventory, users, connections
+from app.api import (
+    auth, health, dashboard, servers, vms, storage, network, alerts,
+    monitoring, inventory, users, connections, reports, settings as settings_api,
+    topology, ws,
+)
 
 
 @asynccontextmanager
@@ -67,9 +72,11 @@ async def lifespan(app: FastAPI):
             )
             await seed_service.ensure_initial_simulation_sync(telemetry_svc)
             await session.commit()
-            
+
+    telemetry_relay.start()
     yield
     # Shutdown
+    await telemetry_relay.stop()
     print("Shutting down...")
 
 
@@ -113,6 +120,10 @@ app.include_router(monitoring.router, prefix=settings.API_V1_STR)
 app.include_router(inventory.router, prefix=settings.API_V1_STR)
 app.include_router(users.router, prefix=settings.API_V1_STR)
 app.include_router(connections.router, prefix=settings.API_V1_STR)
+app.include_router(reports.router, prefix=settings.API_V1_STR)
+app.include_router(settings_api.router, prefix=settings.API_V1_STR)
+app.include_router(topology.router, prefix=settings.API_V1_STR)
+app.include_router(ws.router, prefix=settings.API_V1_STR)
 
 
 @app.get("/")

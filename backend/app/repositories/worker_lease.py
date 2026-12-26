@@ -47,12 +47,13 @@ class WorkerLeaseRepository:
                 acquired_at=now,
                 expires_at=expires_at,
             )
-            self.session.add(lease)
             try:
-                await self.session.flush()
+                async with self.session.begin_nested():
+                    self.session.add(lease)
+                    await self.session.flush()
                 return True
             except Exception:
-                await self.session.rollback()
+                # Savepoint isolates duplicate-key IntegrityError without aborting outer transaction
                 return False
 
         if existing.owner_id == owner_id:

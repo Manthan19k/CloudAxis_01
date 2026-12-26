@@ -28,6 +28,16 @@ def normalize_source_mode(source_mode: Optional[str]) -> str:
     return "all"
 
 
+def get_source_badge_label(source_mode: Optional[str]) -> str:
+    """Return canonical uppercase UI badge label for normalized source mode."""
+    mode = normalize_source_mode(source_mode)
+    if mode == "simulation":
+        return "SIMULATED DATA"
+    if mode == "live":
+        return "LIVE INFRASTRUCTURE"
+    return "MIXED SOURCES"
+
+
 def apply_source_filter(
     stmt: Select,
     model,

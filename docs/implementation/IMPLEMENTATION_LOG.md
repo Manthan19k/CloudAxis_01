@@ -190,5 +190,59 @@ Chronological engineering log of all development phases, inspections, bug fixes,
   - Cold-start idempotency & endpoint probe against `backend/cloudaxis.db`: Boot 1 synced `CONN-SIM-001` cleanly (`SIMULATED`, `dataStatus='ok'`; `live` returned `dataStatus='empty'`, `hasData=False`); Boot 2 confirmed identical row counts (`7` servers, `751` samples) and `/health/db` `200`.
 - **Issues Resolved:** All Phase 7 inspection findings and all low-priority Phase 8 audit findings (worker lease heartbeat renewal, cold-start simulation idempotency, strict `source_filter.py` `NULL` handling, dashboard loading/error/empty/stale UI states, documentation parity & file count accuracy).
 - **Remaining Limitations:** Live vCenter hardware integration (including Phase 9 PerfManager compute counters) and live PostgreSQL deployment remain unverified due to unavailable infrastructure; `reports.tsx` and `settings.tsx` backend persistence remain scheduled for Phase 9.
-- **Git Commit Hash:** Uncommitted working tree changes on `main` (atop `7683090`; awaiting commit approval).
-- **Next Recommended Action:** Stage explicitly listed Phase 8 files (excluding showcase media assets and `backend/cloudaxis.db`) and commit Phase 8, then begin Phase 9.
+- **Git Commit Hash:** `7069191` (`feat(phase-8): complete simulation and infrastructure intelligence`), merged with `origin/main` (`7508ba2 Update README.md`) at `9d909f8` and pushed cleanly to GitHub (`origin/main`).
+- **Next Recommended Action:** Perform Phase 9 technical assessment and planning (`PHASE_09_PLAN.md`).
+
+---
+
+## [2026-12-06] — Phase 9 Technical Assessment & Architecture Planning
+- **Objective:** Perform a read-only technical assessment of the synchronized codebase (`9d909f8`) across VMware integration, PostgreSQL readiness, real-time monitoring (WebSockets vs SSE), Reports/Settings persistence, and Infrastructure Topology relationships, and produce a comprehensive Phase 9 implementation plan (`PHASE_09_PLAN.md`).
+- **Prompt / Task Description:** Inspect codebase and existing docs before implementing any Phase 9 code; document architecture, gaps, migrations, APIs, security/RBAC, testing strategy, external requirements, and acceptance criteria without modifying application code, tests, database, showcase assets, or Git state.
+- **Files Created:** None.
+- **Files Modified:** `docs/implementation/PHASE_09_PLAN.md`, `docs/implementation/IMPLEMENTATION_MASTER.md`, `docs/implementation/IMPLEMENTATION_LOG.md`, `docs/implementation/README.md`.
+- **Files Deleted:** None.
+- **Backend / Frontend / Database / API / Security Changes:** None (assessment and planning only).
+- **Tests Executed & Actual Results:** Read-only repository assessment (`git status -sb`, `git log -2`, package availability probe via Python `importlib.util.find_spec`). Full test suites remain verified at `9d909f8` (`60/60` backend, `42/42` frontend, `0` TS errors, Vite build OK) with zero code edits since.
+- **Issues / Gaps Discovered:**
+  1. VMware REST summaries lack host cores/memory/IP, VM placement/OS/IP, network device discovery, and live CPU/memory utilization (`pyVmomi` not installed; PerfManager needed).
+  2. PostgreSQL portability gaps: `backend/alembic/env.py` lacks `postgresql://` -> `postgresql+asyncpg://` rewrite; `WorkerLeaseRepository.try_acquire()` uses full `session.rollback()` instead of savepoint (`begin_nested()`); `SeedService` inventory dates are naive `datetime`; `backend/requirements.txt` omits `httpx`, `cryptography`, and `websockets`.
+  3. Real-time streaming absent; WebSocket + single-use `POST /api/v1/auth/ws-ticket` selected over `EventSource` SSE to preserve Bearer header auth without URL token leakage.
+  4. `reports.tsx` and `settings.tsx` are toast-only UI shells requiring `workspace_settings`, `report_schedules`, CSV/JSON exports, and runtime threshold reloading.
+  5. `infrastructure.map.tsx` lacks relational links beyond `VirtualMachine.host_id` (`resource_links` association table & `/api/v1/topology` planned).
+- **Remaining Limitations:** Live VMware vCenter hardware and live PostgreSQL 15+ remain unavailable in local environment (`Blocked by unavailable hardware or external access`).
+- **Git Commit Hash:** Uncommitted documentation-only edits atop `9d909f8` (not staged or committed).
+- **Next Recommended Action:** Review and approve `PHASE_09_PLAN.md`, then execute Phase 9 workstreams cleanly in sequence.
+
+---
+
+## [2026-12-06] — Phase 9: Live Infrastructure Integration & Advanced Monitoring
+- **Objective:** Implement Phase 9 as the final development milestone: complete read-only VMware vSphere inventory enrichment & `PerfManager` telemetry, fix PostgreSQL async portability & savepoint concurrency, deliver authenticated WebSocket streaming with HTTP polling fallback, build database-backed Reports (CSV/JSON/printable/schedules), Admin Settings persistence with encrypted SMTP secret & dynamic threshold reload, and persisted Infrastructure Topology graphs.
+- **Prompt / Task Description:** Implement all Phase 9 priorities cleanly across backend and frontend, preserve Phase 8 reliability/RBAC/source-mode isolation, avoid touching `backend/cloudaxis.db` or showcase assets, verify full test suites and builds, and document external blockers honestly.
+- **Files Created (26):**
+  - Migrations & Models (`4`): `backend/alembic/versions/003_phase9_features.py`, `backend/app/models/{report,setting,topology}.py`
+  - Backend Integrations, Core, Repositories, Schemas, Services & APIs (`15`): `backend/app/integrations/vmware/perf.py`, `backend/app/core/events.py`, `backend/app/repositories/{report,topology}.py`, `backend/app/schemas/{report,setting,topology}.py`, `backend/app/services/{report_service,setting_service,topology_service,ws_ticket_service}.py`, `backend/app/api/{reports,settings,topology,ws}.py`
+  - Backend Tests (`4`): `backend/tests/{test_postgres_compatibility,test_reports_settings_topology,test_vmware_perf,test_websocket_telemetry}.py`
+  - Frontend Modules & Tests (`3`): `src/lib/{telemetry-stream-core,use-telemetry-stream}.ts`, `tests/phase9_integration.test.ts`
+- **Files Modified (29 tracked files):**
+  - Backend (`18`): `backend/alembic/env.py`, `backend/requirements.txt`, `backend/app/{dependencies,main}.py`, `backend/app/api/auth.py`, `backend/app/core/{database,source_filter}.py`, `backend/app/models/__init__.py`, `backend/app/repositories/worker_lease.py`, `backend/app/services/{seed_service,telemetry_service}.py`, `backend/app/workers/telemetry_worker.py`, `backend/app/integrations/mock.py`, `backend/app/integrations/vmware/{client,mapper,provider,schemas}.py`, `backend/tests/test_migration.py`
+  - Frontend (`6`): `src/lib/api.ts`, `src/routes/{dashboard,infrastructure.map,monitoring,reports,settings}.tsx`
+  - Docs (`5`): `DEPLOYMENT.md`, `docs/implementation/{IMPLEMENTATION_LOG,IMPLEMENTATION_MASTER,PHASE_09_PLAN,README}.md`
+- **Files Deleted:** None.
+- **Backend Changes:**
+  - Extended `VMwareClient` (`urlparse` URL normalization, `/api/vcenter/vm/{id}`, `/guest/identity`, `/datastore/{id}`, `/network`), added strictly read-only `VMwarePerfCollector` (`/sdk` allowlisted `PropertyCollector` & `PerformanceManager.QueryPerf` with XXE/DOCTYPE guard), implemented `discover_network_devices()`, and preserved `None` on unsupported/`-1` counters without inventing values.
+  - Shared `normalize_async_database_url()` between `database.py` and `alembic/env.py`, converted `WorkerLeaseRepository.try_acquire()` and `SeedService.seed_roles()` to nested `begin_nested()` savepoints, added explicit `dt.timezone.utc` to `SeedService` inventory dates, and added `websockets`, `httpx`, and `cryptography` to `backend/requirements.txt`.
+  - Added `TelemetryEventManager` (bounded `maxsize=100` client queues, `sourceMode` filtering, `25s` keepalive heartbeat), `WsTicketService` (`POST /api/v1/auth/ws-ticket`), and `CrossProcessTelemetryRelay` in FastAPI `lifespan`.
+  - Built `ReportService` (6 DB-backed templates, `sourceMode` + date filters, Excel CSV formula-injection sanitization, schedule persistence), `SettingsService` (`workspace_settings`, encrypted `smtp_password_encrypted` via `CREDENTIALS_SECRET_KEY`, `hasSmtpPassword` masking, live threshold/retention/simulation reload in `TelemetryIngestionService` & `TelemetryWorker`), and `TopologyService` (`resource_links` persistence during `sync_inventory()` + `/api/v1/topology/` graph builder).
+- **Frontend Changes:** Added `useTelemetryStream` + `buildTelemetryWsUrl`/`getReconnectDelayMs` with `WS Live` / `Polling Fallback` badges on `dashboard.tsx` and `monitoring.tsx`; replaced placeholder cards/toast shells in `reports.tsx` (real CSV/JSON downloads, print preview, date filters, saved schedules), `settings.tsx` (controlled state hydrated/persisted via `settingsApi`, encrypted password indicator, validation), and `infrastructure.map.tsx` (relational topology tiers + interactive node & relationship inspector backed by `topologyApi`).
+- **Database / Migration Changes:** Added `003_phase9_features` (`workspace_settings`, `report_schedules`, `resource_links`) revising `002_phase8_updates` and verified `upgrade -> downgrade -> upgrade` in `test_migration.py`. Kept `backend/cloudaxis.db` and backup completely untouched (`724,992` bytes).
+- **API Changes:** Added `POST /api/v1/auth/ws-ticket`, `WS /api/v1/ws/telemetry`, `GET /api/v1/reports/templates`, `POST /api/v1/reports/generate`, `GET/POST/DELETE /api/v1/reports/schedules`, `GET/PUT /api/v1/settings/`, and `GET /api/v1/topology/`.
+- **Security Changes:** Single-use 30s WebSocket tickets (no JWT in WS URLs) with active-user DB re-check; Admin-only `/settings/` & `security_audit` reports; encrypted SMTP passwords (`hasSmtpPassword` masking); CSV formula-injection neutralization; read-only REST & SOAP allowlists + XXE rejection in VMware collector.
+- **Tests Executed & Actual Results (Re-run after all code & test edits):**
+  - `python -m compileall -q app tests alembic`: **exit 0**
+  - `python backend/run_tests.py`: **77 passed, 1 skipped (`TestLivePostgreSQLIntegration.test_postgres_connect_and_models`, `TEST_POSTGRES_URL` not configured), 0 failures, 0 errors** across 78 tests in 184.94s (incl. end-to-end WebSocket `TestClient.websocket_connect` handshake, event streaming & ticket replay rejection; `cloudaxis.db` tamper guard **PASSED**)
+  - `npm test`: **48/48 passed** across 19 suites (`338.27ms`)
+  - `npx tsc --noEmit`: **exit 0** (`0` errors)
+  - `npm run build`: **exit 0** (`vite build` succeeded in 816ms)
+- **Remaining Limitations:** Live VMware vCenter hardware (`Blocked by unavailable hardware`), live PostgreSQL 15+ instance (`TEST_POSTGRES_URL` not configured locally), and running `alembic upgrade head` on `backend/cloudaxis.db` (kept untouched per safety rules) remain pending operator environment steps.
+- **Git Commit Hash:** Uncommitted working tree atop `9d909f8` (awaiting user approval before staging/committing/pushing; all 10 showcase assets preserved).
+- **Next Recommended Action:** Review changes and approve committing Phase 9 to `main` (and pushing to `origin`), then run `alembic upgrade head` against backed-up runtime database prior to demonstration/deployment.

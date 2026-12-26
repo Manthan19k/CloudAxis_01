@@ -13,14 +13,20 @@ settings = get_settings()
 class Base(DeclarativeBase):
     pass
 
-database_url = str(settings.database_url)
-if "sqlite" in database_url and ("./cloudaxis.db" in database_url or database_url.endswith("/cloudaxis.db") or database_url.endswith("\\cloudaxis.db")):
-    from app.core.config import DEFAULT_SQLITE_URL
-    database_url = DEFAULT_SQLITE_URL
-if database_url.startswith("postgresql://"):
-    database_url = database_url.replace("postgresql://", "postgresql+asyncpg://", 1)
-elif database_url.startswith("postgres://"):
-    database_url = database_url.replace("postgres://", "postgresql+asyncpg://", 1)
+def normalize_async_database_url(url: str) -> str:
+    """Normalize PostgreSQL URLs to asyncpg while preserving SQLite URLs."""
+    clean = str(url or "")
+    if "sqlite" in clean and ("./cloudaxis.db" in clean or clean.endswith("/cloudaxis.db") or clean.endswith("\\cloudaxis.db")):
+        from app.core.config import DEFAULT_SQLITE_URL
+        return DEFAULT_SQLITE_URL
+    if clean.startswith("postgresql://"):
+        return clean.replace("postgresql://", "postgresql+asyncpg://", 1)
+    if clean.startswith("postgres://"):
+        return clean.replace("postgres://", "postgresql+asyncpg://", 1)
+    return clean
+
+
+database_url = normalize_async_database_url(str(settings.database_url))
 
 engine_kwargs = {
     "echo": settings.debug,

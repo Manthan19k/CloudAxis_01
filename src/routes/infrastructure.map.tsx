@@ -1,18 +1,22 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
 import { AppShell } from "@/components/app/shell";
 import { Card, PageHeader } from "@/components/app/primitives";
 import { SourceBadge } from "@/components/app/source-badge";
-import { motion } from "framer-motion";
-import { Boxes, Building2, Cloud, Database, Server } from "lucide-react";
+import { getProviderBadgeLabel, useSourceMode } from "@/lib/source-mode";
+import { topologyApi, TopologyEdge, TopologyNode } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
-  connectionsApi,
-  networkApi,
-  serversApi,
-  storageApi,
-  vmsApi,
-} from "@/lib/api";
-import { useSourceMode } from "@/lib/source-mode";
+  AlertCircle,
+  Boxes,
+  Cloud,
+  Database,
+  Link2,
+  Network,
+  RefreshCw,
+  Server,
+} from "lucide-react";
 
 export const Route = createFileRoute("/infrastructure/map")({
   head: () => ({ meta: [{ title: "Infrastructure Map — CloudAxis" }] }),
@@ -23,179 +27,225 @@ export const Route = createFileRoute("/infrastructure/map")({
   ),
 });
 
+const TIERS: {
+  type: TopologyNode["resourceType"];
+  title: string;
+  icon: React.ComponentType<{ className?: string }>;
+  color: string;
+}[] = [
+  { type: "connection", title: "Configured Connections", icon: Cloud, color: "bg-accent/15 text-accent border-accent/30" },
+  { type: "host", title: "Physical Hosts", icon: Server, color: "bg-info/15 text-info border-info/30" },
+  { type: "vm", title: "Virtual Machines", icon: Boxes, color: "bg-primary/15 text-primary border-primary/30" },
+  { type: "datastore", title: "Datastores", icon: Database, color: "bg-success/15 text-success border-success/30" },
+  { type: "network", title: "Network Devices", icon: Network, color: "bg-secondary text-foreground border-border" },
+];
+
 function InfrastructureMap() {
   const { sourceMode, sourceBadge } = useSourceMode();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const { data: connectionsData } = useQuery({
-    queryKey: ["connections"],
-    queryFn: () => connectionsApi.list(),
-  });
-  const { data: serversData } = useQuery({
-    queryKey: ["servers", sourceMode],
-    queryFn: () => serversApi.list(0, 100, sourceMode),
-  });
-  const { data: vmsData } = useQuery({
-    queryKey: ["vms", sourceMode],
-    queryFn: () => vmsApi.list(0, 100, sourceMode),
-  });
-  const { data: storageData } = useQuery({
-    queryKey: ["storage", sourceMode],
-    queryFn: () => storageApi.list(0, 100, sourceMode),
-  });
-  const { data: networkData } = useQuery({
-    queryKey: ["network", sourceMode],
-    queryFn: () => networkApi.list(0, 100, sourceMode),
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ["topology", sourceMode],
+    queryFn: () => topologyApi.get(sourceMode),
+    refetchInterval: 30000,
   });
 
-  const allConnections = connectionsData?.items || [];
-  const connections = allConnections.filter((conn) => {
-    if (sourceMode === "simulation") return conn.providerType === "mock" || conn.providerType === "seed";
-    if (sourceMode === "live") return conn.providerType !== "mock" && conn.providerType !== "seed";
-    return true;
-  });
-  const servers = serversData?.items || [];
-  const vms = vmsData?.items || [];
-  const datastores = storageData?.items || [];
-  const networkDevices = networkData?.items || [];
+  const nodes = data?.nodes || [];
+  const edges = data?.edges || [];
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
 
-  const departments = Array.from(
-    new Set(
-      [...servers, ...vms]
-        .map((item) => item.department)
-        .filter((d): d is string => Boolean(d && d.trim())),
-    ),
-  );
+  const selectedNode = (selectedId && nodeMap.get(selectedId)) || nodes[0] || null;
+  const connectedIds = new Set<string>();
+  const relatedEdges: TopologyEdge[] = [];
+
+  if (selectedNode) {
+    connectedIds.add(selectedNode.id);
+    for (const e of edges) {
+      if (e.source === selectedNode.id || e.target === selectedNode.id) {
+        relatedEdges.push(e);
+        connectedIds.add(e.source);
+        connectedIds.add(e.target);
+      }
+    }
+  }
 
   return (
     <>
       <PageHeader
         eyebrow="Infrastructure"
         title="Infrastructure Topology Map"
-        subtitle="Providers → Physical Servers → Virtual Machines → Datastores → Network → Departments"
-        actions={<SourceBadge label={sourceBadge} />}
+        subtitle="Persisted resource relationships: Connections → Hosts → Virtual Machines → Datastores → Network"
+        actions={
+          <div className="flex items-center gap-2">
+            <SourceBadge label={data?.sourceBadge ?? sourceBadge} />
+            <button
+              type="button"
+              onClick={() => refetch()}
+              className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <RefreshCw className="h-3 w-3" /> Refresh
+            </button>
+          </div>
+        }
       />
-      <Card className="relative overflow-hidden">
-        <div className="absolute inset-0 grid-bg opacity-30" />
-        <div className="relative">
-          <Row title="Configured providers" icon={Cloud} count={connections.length} color="accent">
-            {connections.length > 0 ? (
-              connections.map((c) => (
-                <Node
-                  key={c.id}
-                  label={c.name}
-                  sub={c.providerType}
-                  status={c.status === "connected" ? "healthy" : c.status === "error" ? "critical" : "warning"}
-                />
-              ))
-            ) : (
-              <EmptyHint text="No providers registered for this source mode." />
-            )}
-          </Row>
-          <Connectors />
-          <Row title="Physical servers" icon={Server} count={servers.length} color="info">
-            {servers.length > 0 ? (
-              servers.slice(0, 10).map((s) => (
-                <Node key={s.id} label={s.name} sub={s.location || s.ip || "Host"} status={s.status} />
-              ))
-            ) : (
-              <EmptyHint text="No physical servers discovered." />
-            )}
-          </Row>
-          <Connectors />
-          <Row title="Virtual machines" icon={Boxes} count={vms.length} color="primary">
-            {vms.length > 0 ? (
-              vms.slice(0, 12).map((v) => (
-                <Node key={v.id} label={v.name} sub={v.host || v.os || "VM"} status={v.status} />
-              ))
-            ) : (
-              <EmptyHint text="No virtual machines discovered." />
-            )}
-          </Row>
-          <Connectors />
-          <Row title="Datastores & Network" icon={Database} count={datastores.length + networkDevices.length} color="success">
-            {datastores.map((d) => (
-              <Node key={`ds-${d.id}`} label={d.name} sub={`${d.type} · ${d.capacityTB} TB`} status={d.status} />
-            ))}
-            {networkDevices.map((n) => (
-              <Node key={`net-${n.id}`} label={n.name} sub={`${n.type || "network"} · ${n.latencyMs}ms`} status={n.status} />
-            ))}
-            {datastores.length === 0 && networkDevices.length === 0 && (
-              <EmptyHint text="No storage or network entities discovered." />
-            )}
-          </Row>
-          <Connectors />
-          <Row title="Departments & Owners" icon={Building2} count={departments.length} color="destructive">
-            {departments.length > 0 ? (
-              departments.map((dept) => <Node key={dept} label={dept} sub="Assigned" status="healthy" />)
-            ) : (
-              <EmptyHint text="No department metadata assigned." />
-            )}
-          </Row>
+
+      {isLoading ? (
+        <Card className="p-6">
+          <Skeleton className="mb-3 h-5 w-48" />
+          <Skeleton className="h-64 w-full" />
+        </Card>
+      ) : isError ? (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-destructive/20 bg-destructive/5 p-10 text-center">
+          <AlertCircle className="h-10 w-10 text-destructive" />
+          <h3 className="mt-4 text-base font-semibold">Failed to load topology</h3>
+          <p className="mt-1 text-xs text-muted-foreground">{(error as any)?.message || "Network error occurred"}</p>
+          <button
+            onClick={() => refetch()}
+            className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
+          >
+            <RefreshCw className="h-3.5 w-3.5" /> Retry
+          </button>
         </div>
-      </Card>
+      ) : !data?.hasData || nodes.length === 0 ? (
+        <Card className="p-10 text-center">
+          <div className="text-base font-semibold">No topology resources for {data?.sourceBadge ?? sourceBadge}</div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Switch source mode or synchronize an infrastructure connection to map hosts, VMs, datastores, and networks.
+          </p>
+        </Card>
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+          <Card className="relative overflow-hidden">
+            <div className="mb-4 flex flex-wrap gap-2 border-b border-border pb-3 text-xs text-muted-foreground">
+              <span>{nodes.length} resources</span>
+              <span>·</span>
+              <span>{edges.length} persisted relationship edges</span>
+              <span>·</span>
+              <span>Click any node to highlight dependencies</span>
+            </div>
+
+            <div className="space-y-5">
+              {TIERS.map((tier) => {
+                const Icon = tier.icon;
+                const tierNodes = nodes.filter((n) => n.resourceType === tier.type);
+                return (
+                  <div key={tier.type}>
+                    <div className="mb-2 flex items-center gap-2">
+                      <span className={`grid h-7 w-7 place-items-center rounded-lg border ${tier.color}`}>
+                        <Icon className="h-3.5 w-3.5" />
+                      </span>
+                      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        {tier.title} ({tierNodes.length})
+                      </span>
+                    </div>
+
+                    {tierNodes.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-border/60 px-3 py-2 text-xs text-muted-foreground">
+                        No {tier.title.toLowerCase()} in this source view.
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {tierNodes.map((n) => {
+                          const isSelected = selectedNode?.id === n.id;
+                          const isConnected = connectedIds.has(n.id);
+                          const statusColor =
+                            n.status === "healthy" || n.status === "connected"
+                              ? "bg-success"
+                              : n.status === "warning" || n.status === "configured"
+                                ? "bg-accent"
+                                : "bg-destructive";
+                          return (
+                            <button
+                              type="button"
+                              key={n.id}
+                              onClick={() => setSelectedId(n.id)}
+                              className={`rounded-xl border px-3 py-2 text-left text-xs transition-all ${
+                                isSelected
+                                  ? "border-primary bg-primary/10 ring-1 ring-primary"
+                                  : isConnected
+                                    ? "border-info/50 bg-card/90"
+                                    : "border-border bg-card/60 opacity-65 hover:opacity-100"
+                              }`}
+                            >
+                              <div className="flex items-center gap-1.5 font-medium">
+                                <span className={`h-2 w-2 rounded-full ${statusColor}`} />
+                                <span>{n.label}</span>
+                              </div>
+                              <div className="mt-0.5 text-[11px] text-muted-foreground">
+                                {n.resourceId} · {getProviderBadgeLabel(n.provider)}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+
+          <Card className="h-fit">
+            {selectedNode ? (
+              <div>
+                <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+                  <div>
+                    <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                      {selectedNode.resourceType}
+                    </div>
+                    <div className="text-base font-semibold">{selectedNode.label}</div>
+                    <div className="text-xs text-muted-foreground">{selectedNode.resourceId}</div>
+                  </div>
+                  <SourceBadge label={getProviderBadgeLabel(selectedNode.provider)} />
+                </div>
+
+                <div className="mt-4 space-y-2 text-xs">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Status</span>
+                    <span className="font-medium capitalize">{selectedNode.status}</span>
+                  </div>
+                  {Object.entries(selectedNode.metrics || {}).map(([k, v]) => (
+                    <div key={k} className="flex justify-between gap-2">
+                      <span className="text-muted-foreground">{k}</span>
+                      <span className="font-medium truncate max-w-[160px]">{String(v ?? "—")}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-5 border-t border-border pt-3">
+                  <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold">
+                    <Link2 className="h-3.5 w-3.5 text-primary" /> Relationships ({relatedEdges.length})
+                  </div>
+                  {relatedEdges.length === 0 ? (
+                    <div className="text-xs text-muted-foreground">No persisted relationships on this node.</div>
+                  ) : (
+                    <ul className="space-y-1.5 text-xs">
+                      {relatedEdges.map((e) => {
+                        const isOutbound = e.source === selectedNode.id;
+                        const peer = nodeMap.get(isOutbound ? e.target : e.source);
+                        return (
+                          <li key={e.id}>
+                            <button
+                              type="button"
+                              onClick={() => peer && setSelectedId(peer.id)}
+                              className="w-full rounded-lg border border-border/60 bg-muted/20 px-2.5 py-1.5 text-left hover:border-primary/50"
+                            >
+                              <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                                {isOutbound ? `→ ${e.relationship}` : `← ${e.relationship}`}
+                              </div>
+                              <div className="font-medium">{peer?.label || (isOutbound ? e.target : e.source)}</div>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            ) : null}
+          </Card>
+        </div>
+      )}
     </>
-  );
-}
-
-function EmptyHint({ text }: { text: string }) {
-  return <div className="text-xs text-muted-foreground">{text}</div>;
-}
-
-const colors: Record<string, string> = {
-  info: "bg-info/15 text-info border-info/30",
-  primary: "bg-primary/15 text-primary border-primary/30",
-  accent: "bg-accent/15 text-accent border-accent/30",
-  success: "bg-success/15 text-success border-success/30",
-  destructive: "bg-destructive/15 text-destructive border-destructive/30",
-};
-
-function Row({
-  title,
-  icon: Icon,
-  count,
-  color,
-  children,
-}: {
-  title: string;
-  icon: React.ComponentType<{ className?: string }>;
-  count: number;
-  color: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="my-4">
-      <div className="mb-3 flex items-center gap-2">
-        <span className={`grid h-7 w-7 place-items-center rounded-lg border ${colors[color]}`}>
-          <Icon className="h-3.5 w-3.5" />
-        </span>
-        <span className="text-sm font-semibold">{title}</span>
-        <span className="text-xs text-muted-foreground">· {count}</span>
-      </div>
-      <div className="flex flex-wrap gap-2">{children}</div>
-    </div>
-  );
-}
-
-function Node({ label, sub, status }: { label: string; sub: string; status: string }) {
-  const dot = status === "healthy" ? "bg-success" : status === "warning" ? "bg-accent" : status === "critical" ? "bg-destructive" : "bg-muted-foreground";
-  return (
-    <motion.div
-      whileHover={{ y: -2 }}
-      className="flex min-w-32 items-center gap-2 rounded-lg border border-border bg-card px-3 py-2"
-    >
-      <span className={`h-1.5 w-1.5 rounded-full ${dot} pulse-dot`} />
-      <div>
-        <div className="text-xs font-medium leading-none">{label}</div>
-        {sub ? <div className="mt-0.5 text-[10px] text-muted-foreground">{sub}</div> : null}
-      </div>
-    </motion.div>
-  );
-}
-
-function Connectors() {
-  return (
-    <div className="my-2 flex justify-center">
-      <div className="h-8 w-px bg-gradient-to-b from-border via-accent/50 to-border" />
-    </div>
   );
 }

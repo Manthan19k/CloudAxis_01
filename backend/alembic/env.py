@@ -12,6 +12,7 @@ from alembic import context
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.core.config import get_settings
+from app.core.database import normalize_async_database_url
 from app.models import Base
 
 config = context.config
@@ -21,7 +22,8 @@ if config.config_file_name is not None:
 
 settings = get_settings()
 target_metadata = Base.metadata
-db_url = config.get_main_option("sqlalchemy.url") or str(settings.database_url)
+raw_db_url = config.get_main_option("sqlalchemy.url") or str(settings.database_url)
+db_url = normalize_async_database_url(raw_db_url)
 
 
 def run_migrations_offline() -> None:

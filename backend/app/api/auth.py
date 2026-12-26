@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials
 
 from app.services.auth_service import AuthService
+from app.services.ws_ticket_service import ws_ticket_service
 from app.schemas.user import LoginRequest, RefreshRequest, TokenPair, UserCreate, UserOut
 from app.dependencies import (
     get_user_repo,
@@ -60,3 +61,16 @@ async def get_current_user_info(
     current_user: UserOut = Depends(get_current_user),
 ):
     return current_user
+
+
+@router.post("/ws-ticket")
+async def issue_websocket_ticket(
+    current_user: UserOut = Depends(get_current_user),
+):
+    """Issue a short-lived, single-use opaque ticket for authenticated WebSocket connections."""
+    ticket = await ws_ticket_service.issue_ticket(
+        user_id=current_user.id,
+        role=current_user.role or "viewer",
+        email=current_user.email,
+    )
+    return {"ticket": ticket, "expiresIn": ws_ticket_service.ttl_seconds}

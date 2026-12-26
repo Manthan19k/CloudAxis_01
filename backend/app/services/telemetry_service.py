@@ -10,6 +10,7 @@ import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.core.config import get_settings
+from app.core.events import notify_worker_telemetry_committed
 from app.integrations.base import BaseInfrastructureProvider
 from app.integrations.registry import ProviderRegistry, decrypt_secret
 from app.integrations.schemas import (
@@ -32,7 +33,9 @@ from app.repositories.monitoring import MonitoringRepository
 from app.repositories.network import NetworkRepository
 from app.repositories.server import ServerRepository
 from app.repositories.storage import StorageRepository
+from app.repositories.topology import TopologyRepository
 from app.repositories.vm import VMRepository
+from app.services.setting_service import SettingsRepository, SettingsService
 
 logger = logging.getLogger("cloudaxis.telemetry")
 
@@ -108,6 +111,8 @@ class TelemetryIngestionService:
         alert_repo: AlertRepository,
         network_repo: Optional[NetworkRepository] = None,
         thresholds: Optional[Dict[str, float]] = None,
+        topology_repo: Optional[TopologyRepository] = None,
+        settings_repo: Optional[SettingsRepository] = None,
     ):
         self.connection_repo = connection_repo
         self.monitoring_repo = monitoring_repo
@@ -116,6 +121,9 @@ class TelemetryIngestionService:
         self.storage_repo = storage_repo
         self.alert_repo = alert_repo
         self.network_repo = network_repo
+        self.topology_repo = topology_repo or TopologyRepository(server_repo.session)
+        self.settings_repo = settings_repo or SettingsRepository(server_repo.session)
+        self._explicit_thresholds = thresholds is not None
         self.thresholds = thresholds or get_settings().alert_thresholds or DEFAULT_THRESHOLDS
 
     def validate_metric_sample(self, sample: NormalizedMetricSample) -> bool:
@@ -393,6 +401,43 @@ class TelemetryIngestionService:
                     )
                     await self.network_repo.create(new_nd)
 
+        # 5. Persist Infrastructure Topology Relationships (host->datastore, host->network, vm->host, vm->datastore)
+        link_edges: List[Tuple[str, str, str, str, str]] = []
+        for h in hosts:
+            soap_props = h.raw_metadata.get("soap_properties", {}) if isinstance(h.raw_metadata, dict) else {}
+            ds_refs = (
+                h.raw_metadata.get("datastores")
+                or soap_props.get("datastore")
+                or []
+            ) if isinstance(h.raw_metadata, dict) else []
+            for ds_ref in ds_refs:
+                if ds_ref:
+                    link_edges.append(("host", h.resource_id, "host_mounts_datastore", "datastore", str(ds_ref)))
+
+            net_refs = (
+                h.raw_metadata.get("networks")
+                or soap_props.get("network")
+                or []
+            ) if isinstance(h.raw_metadata, dict) else []
+            for net_ref in net_refs:
+                if net_ref:
+                    link_edges.append(("host", h.resource_id, "host_uplink_network", "network", str(net_ref)))
+
+        for v in vms:
+            if v.host_resource_id:
+                link_edges.append(("vm", v.resource_id, "vm_runs_on_host", "host", v.host_resource_id))
+            for ds_ref in v.datastore_resource_ids:
+                if ds_ref:
+                    link_edges.append(("vm", v.resource_id, "vm_uses_datastore", "datastore", str(ds_ref)))
+
+        if self.topology_repo and link_edges:
+            await self.topology_repo.replace_connection_links(
+                connection_id,
+                provider_name,
+                link_edges,
+                synced_at=now,
+            )
+
         return hosts_synced, vms_synced, datastores_synced
 
     async def evaluate_alerts(
@@ -480,6 +525,14 @@ class TelemetryIngestionService:
         result = IngestionCycleResult(connection.connection_id)
 
         try:
+            # Refresh dynamic workspace alert thresholds unless explicitly overridden in constructor
+            if not self._explicit_thresholds and self.settings_repo:
+                try:
+                    overrides = await SettingsService(self.settings_repo).get_runtime_overrides()
+                    self.thresholds = overrides["thresholds"]  # type: ignore[assignment]
+                except Exception:
+                    pass
+
             decrypted_password = decrypt_secret(connection.password_encrypted or "")
 
             provider = ProviderRegistry.create_provider(
@@ -537,6 +590,13 @@ class TelemetryIngestionService:
 
             await self.connection_repo.update_sync_status(connection, "connected")
             result.success = True
+            await notify_worker_telemetry_committed(
+                provider=provider.provider_name,
+                connection_id=connection.connection_id,
+                metrics_persisted=result.metrics_persisted,
+                alerts_created=result.alerts_created,
+                alerts_resolved=result.alerts_resolved,
+            )
 
         except Exception as e:
             logger.error(

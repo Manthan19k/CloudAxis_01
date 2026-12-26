@@ -30,6 +30,7 @@ import {
 } from "@/lib/api";
 import { useSourceMode } from "@/lib/source-mode";
 import { SourceBadge } from "@/components/app/source-badge";
+import { useTelemetryStream } from "@/lib/use-telemetry-stream";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
@@ -46,6 +47,7 @@ const chartColors = ["var(--color-info)", "var(--color-success)", "var(--color-a
 
 function Dashboard() {
   const { sourceMode, sourceBadge } = useSourceMode();
+  const { streamState } = useTelemetryStream(sourceMode);
 
   const summaryQuery = useQuery({
     queryKey: ["dashboard", "summary", sourceMode],
@@ -199,6 +201,25 @@ function Dashboard() {
         actions={
           <>
             <SourceBadge label={summary?.sourceBadge ?? sourceBadge} />
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1.5 text-[11px] text-muted-foreground"
+              title="Real-time WebSocket stream with automatic HTTP polling fallback"
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  streamState === "live_ws"
+                    ? "bg-success pulse-dot"
+                    : streamState === "connecting"
+                      ? "bg-amber-500"
+                      : "bg-info"
+                }`}
+              />
+              {streamState === "live_ws"
+                ? "WS Live"
+                : streamState === "connecting"
+                  ? "WS Connecting"
+                  : "Polling Fallback"}
+            </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground">
               <span
                 className={`h-1.5 w-1.5 rounded-full ${

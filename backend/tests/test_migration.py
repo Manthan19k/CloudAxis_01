@@ -59,6 +59,9 @@ class TestAlembicMigration(unittest.TestCase):
             "inventory_items",
             "infrastructure_connections",
             "worker_leases",
+            "workspace_settings",
+            "report_schedules",
+            "resource_links",
             "alembic_version",
         }
         missing = expected_tables - tables

@@ -275,6 +275,103 @@ export interface CapacityForecastResponse {
   sourceBadge?: string;
 }
 
+export interface ReportTemplate {
+  key: string;
+  name: string;
+  description: string;
+  defaultCadence: string;
+  adminOnly: boolean;
+}
+
+export interface ReportGeneratePayload {
+  templateKey: string;
+  format: "csv" | "json" | "printable";
+  sourceMode?: SourceMode;
+  startDate?: string | null;
+  endDate?: string | null;
+}
+
+export interface ReportGenerateResponse {
+  templateKey: string;
+  title: string;
+  format: string;
+  sourceMode: string;
+  sourceBadge: string;
+  generatedAt: string;
+  rowCount: number;
+  summary: Record<string, any>;
+  columns: string[];
+  rows: Record<string, any>[];
+}
+
+export interface ReportSchedule {
+  id: number;
+  scheduleId: string;
+  templateKey: string;
+  title: string;
+  format: string;
+  cadence: string;
+  sourceMode: string;
+  enabled: boolean;
+  lastRunAt?: string | null;
+  createdAt: string;
+}
+
+export interface WorkspaceSettings {
+  id?: number | null;
+  workspaceName: string;
+  supportEmail?: string | null;
+  alertCpuThreshold: number;
+  alertMemoryThreshold: number;
+  alertStorageThreshold: number;
+  alertTemperatureThreshold: number;
+  collectionIntervalSeconds: number;
+  telemetryRetentionDays: number;
+  simulationEnabled: boolean;
+  enforceSso: boolean;
+  requireMfa: boolean;
+  rotateApiKeysQuarterly: boolean;
+  snapshotCadenceHours: number;
+  smtpHost?: string | null;
+  smtpPort: number;
+  smtpFromAddress?: string | null;
+  hasSmtpPassword: boolean;
+  updatedAt?: string | null;
+}
+
+export interface WorkspaceSettingsUpdate extends Partial<Omit<WorkspaceSettings, "id" | "hasSmtpPassword" | "updatedAt">> {
+  smtpPassword?: string;
+  clearSmtpPassword?: boolean;
+}
+
+export interface TopologyNode {
+  id: string;
+  resourceId: string;
+  resourceType: "connection" | "host" | "vm" | "datastore" | "network" | string;
+  label: string;
+  status: string;
+  provider?: string | null;
+  connectionId?: number | null;
+  metrics: Record<string, any>;
+}
+
+export interface TopologyEdge {
+  id: string;
+  source: string;
+  target: string;
+  relationship: string;
+  provider?: string | null;
+}
+
+export interface TopologyResponse {
+  nodes: TopologyNode[];
+  edges: TopologyEdge[];
+  summary: Record<string, number>;
+  sourceMode: string;
+  sourceBadge: string;
+  hasData: boolean;
+}
+
 class ApiClient {
   private getHeaders() {
     const headers: Record<string, string> = {
@@ -340,6 +437,25 @@ class ApiClient {
   async delete<T>(path: string): Promise<T> {
     return this.request<T>(path, { method: "DELETE" });
   }
+
+  async postBlob(path: string, body?: any): Promise<Blob> {
+    const url = `${API_BASE_URL}${path}`;
+    const response = await fetch(url, {
+      method: "POST",
+      headers: this.getHeaders(),
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: "Export failed" }));
+      if (response.status === 401 && typeof localStorage !== "undefined") {
+        localStorage.removeItem("cloudaxis-access-token");
+        localStorage.removeItem("cloudaxis-user");
+        localStorage.removeItem("cloudaxis-refresh-token");
+      }
+      throw new Error(error.detail || error.message || "Export failed");
+    }
+    return response.blob();
+  }
 }
 
 export const api = new ApiClient();
@@ -350,6 +466,7 @@ export const authApi = {
   register: (body: any) => api.post<TokenPair>("/auth/register", body),
   me: () => api.get<User>("/auth/me"),
   logout: (body: any) => api.post<void>("/auth/logout", body),
+  wsTicket: () => api.post<{ ticket: string; expiresIn: number }>("/auth/ws-ticket", {}),
 };
 
 export const dashboardApi = {
@@ -478,4 +595,30 @@ export const monitoringApi = {
     api.get<TelemetryStatus>(`/monitoring/status${buildQuery({ sourceMode })}`),
   getHistory: (hours = 24, sourceMode?: SourceMode) =>
     api.get<HistoricalSummary>(`/monitoring/history${buildQuery({ hours, sourceMode })}`),
+};
+
+export const reportsApi = {
+  templates: () => api.get<ReportTemplate[]>("/reports/templates"),
+  generate: (body: ReportGeneratePayload) => api.post<ReportGenerateResponse>("/reports/generate", body),
+  generateCsvBlob: (body: Omit<ReportGeneratePayload, "format">) =>
+    api.postBlob("/reports/generate", { ...body, format: "csv" }),
+  listSchedules: () => api.get<ReportSchedule[]>("/reports/schedules"),
+  createSchedule: (body: {
+    templateKey: string;
+    title?: string;
+    format: string;
+    cadence: string;
+    sourceMode: SourceMode;
+  }) => api.post<ReportSchedule>("/reports/schedules", body),
+  deleteSchedule: (scheduleId: string) => api.delete<void>(`/reports/schedules/${scheduleId}`),
+};
+
+export const settingsApi = {
+  get: () => api.get<WorkspaceSettings>("/settings/"),
+  update: (body: WorkspaceSettingsUpdate) => api.put<WorkspaceSettings>("/settings/", body),
+};
+
+export const topologyApi = {
+  get: (sourceMode?: SourceMode) =>
+    api.get<TopologyResponse>(`/topology/${buildQuery({ sourceMode })}`),
 };

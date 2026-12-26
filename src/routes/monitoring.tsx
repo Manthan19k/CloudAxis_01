@@ -6,6 +6,7 @@ import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YA
 import { monitoringApi, serversApi, networkApi, storageApi, MetricSample } from "@/lib/api";
 import { useSourceMode } from "@/lib/source-mode";
 import { SourceBadge } from "@/components/app/source-badge";
+import { useTelemetryStream } from "@/lib/use-telemetry-stream";
 import { evaluateTelemetryFreshness } from "@/lib/telemetry";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertCircle, Cpu, HardDrive, MemoryStick, Network, RefreshCw } from "lucide-react";
@@ -29,6 +30,7 @@ interface TimelinePoint {
 
 function Monitoring() {
   const { sourceMode, sourceBadge } = useSourceMode();
+  const { streamState } = useTelemetryStream(sourceMode);
 
   const {
     data: samples,
@@ -154,6 +156,25 @@ function Monitoring() {
         actions={
           <div className="flex items-center gap-2">
             <SourceBadge label={sourceBadge} />
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1.5 text-[11px] text-muted-foreground"
+              title="WebSocket live telemetry stream with automatic HTTP polling fallback"
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  streamState === "live_ws"
+                    ? "bg-success pulse-dot"
+                    : streamState === "connecting"
+                      ? "bg-amber-500"
+                      : "bg-info"
+                }`}
+              />
+              {streamState === "live_ws"
+                ? "WS Live"
+                : streamState === "connecting"
+                  ? "WS Connecting"
+                  : "Polling Fallback"}
+            </span>
             {freshness.status === "loading" ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground">
                 <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground" /> Connecting

@@ -126,15 +126,14 @@ class SeedService:
         ]
         
         for role_data in roles:
-            # Simple approach: just create and let DB handle constraints
-            role = Role(**role_data)
-            self.user_repo.session.add(role)
-        
-        try:
-            await self.user_repo.session.flush()
-        except Exception:
-            # Roles might already exist, rollback and continue
-            await self.user_repo.session.rollback()
+            try:
+                async with self.user_repo.session.begin_nested():
+                    role = Role(**role_data)
+                    self.user_repo.session.add(role)
+                    await self.user_repo.session.flush()
+            except Exception:
+                # Role already exists; savepoint rolled back cleanly
+                pass
 
     async def seed_users(self):
         """Seed demo users"""
@@ -435,8 +434,8 @@ class SeedService:
                 "status": "Active",
                 "vendor": "Intel",
                 "serial": "SN-CPU-001",
-                "purchased_at": dt.datetime(2024, 1, 15),
-                "warranty_until": dt.datetime(2027, 1, 15)
+                "purchased_at": dt.datetime(2024, 1, 15, tzinfo=dt.timezone.utc),
+                "warranty_until": dt.datetime(2027, 1, 15, tzinfo=dt.timezone.utc)
             },
             {
                 "inv_id": "INV-5001",
@@ -445,8 +444,8 @@ class SeedService:
                 "status": "Active",
                 "vendor": "Samsung",
                 "serial": "SN-RAM-001",
-                "purchased_at": dt.datetime(2024, 3, 10),
-                "warranty_until": dt.datetime(2027, 3, 10)
+                "purchased_at": dt.datetime(2024, 3, 10, tzinfo=dt.timezone.utc),
+                "warranty_until": dt.datetime(2027, 3, 10, tzinfo=dt.timezone.utc)
             },
             {
                 "inv_id": "INV-5002",
@@ -455,8 +454,8 @@ class SeedService:
                 "status": "Active",
                 "vendor": "Seagate",
                 "serial": "SN-HDD-001",
-                "purchased_at": dt.datetime(2024, 6, 5),
-                "warranty_until": dt.datetime(2027, 6, 5)
+                "purchased_at": dt.datetime(2024, 6, 5, tzinfo=dt.timezone.utc),
+                "warranty_until": dt.datetime(2027, 6, 5, tzinfo=dt.timezone.utc)
             },
             {
                 "inv_id": "INV-5003",
@@ -465,8 +464,8 @@ class SeedService:
                 "status": "Retired",
                 "vendor": "Cisco",
                 "serial": "SN-NET-001",
-                "purchased_at": dt.datetime(2024, 2, 20),
-                "warranty_until": dt.datetime(2027, 2, 20)
+                "purchased_at": dt.datetime(2024, 2, 20, tzinfo=dt.timezone.utc),
+                "warranty_until": dt.datetime(2027, 2, 20, tzinfo=dt.timezone.utc)
             }
             ]
 

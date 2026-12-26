@@ -14,13 +14,19 @@ from app.repositories.connection import ConnectionRepository
 from app.repositories.inventory import InventoryRepository
 from app.repositories.monitoring import MonitoringRepository
 from app.repositories.network import NetworkRepository
+from app.repositories.report import ReportScheduleRepository
 from app.repositories.server import ServerRepository
 from app.repositories.storage import StorageRepository
+from app.repositories.topology import TopologyRepository
 from app.repositories.user import UserRepository
 from app.repositories.vm import VMRepository
 from app.schemas.user import UserOut
 from app.services.connection_service import ConnectionService
+from app.services.dashboard_service import DashboardService
+from app.services.report_service import ReportService
+from app.services.setting_service import SettingsRepository, SettingsService
 from app.services.telemetry_service import TelemetryIngestionService
+from app.services.topology_service import TopologyService
 from app.services.user_service import UserService
 
 security = HTTPBearer(auto_error=False)
@@ -140,6 +146,77 @@ def get_connection_repo(session: AsyncSession = Depends(get_db_session)) -> Conn
     return ConnectionRepository(session)
 
 
+def get_settings_repo(session: AsyncSession = Depends(get_db_session)) -> SettingsRepository:
+    return SettingsRepository(session)
+
+
+def get_report_schedule_repo(session: AsyncSession = Depends(get_db_session)) -> ReportScheduleRepository:
+    return ReportScheduleRepository(session)
+
+
+def get_topology_repo(session: AsyncSession = Depends(get_db_session)) -> TopologyRepository:
+    return TopologyRepository(session)
+
+
+def get_settings_service(
+    settings_repo: SettingsRepository = Depends(get_settings_repo),
+) -> SettingsService:
+    return SettingsService(settings_repo)
+
+
+def get_report_service(
+    schedule_repo: ReportScheduleRepository = Depends(get_report_schedule_repo),
+    server_repo: ServerRepository = Depends(get_server_repo),
+    vm_repo: VMRepository = Depends(get_vm_repo),
+    storage_repo: StorageRepository = Depends(get_storage_repo),
+    network_repo: NetworkRepository = Depends(get_network_repo),
+    alert_repo: AlertRepository = Depends(get_alert_repo),
+    monitoring_repo: MonitoringRepository = Depends(get_monitoring_repo),
+    inventory_repo: InventoryRepository = Depends(get_inventory_repo),
+    connection_repo: ConnectionRepository = Depends(get_connection_repo),
+    user_repo: UserRepository = Depends(get_user_repo),
+) -> ReportService:
+    dash = DashboardService(
+        server_repo=server_repo,
+        vm_repo=vm_repo,
+        storage_repo=storage_repo,
+        network_repo=network_repo,
+        alert_repo=alert_repo,
+        inventory_repo=inventory_repo,
+        monitoring_repo=monitoring_repo,
+    )
+    return ReportService(
+        schedule_repo=schedule_repo,
+        server_repo=server_repo,
+        vm_repo=vm_repo,
+        storage_repo=storage_repo,
+        network_repo=network_repo,
+        alert_repo=alert_repo,
+        monitoring_repo=monitoring_repo,
+        connection_repo=connection_repo,
+        user_repo=user_repo,
+        dashboard_service=dash,
+    )
+
+
+def get_topology_service(
+    connection_repo: ConnectionRepository = Depends(get_connection_repo),
+    server_repo: ServerRepository = Depends(get_server_repo),
+    vm_repo: VMRepository = Depends(get_vm_repo),
+    storage_repo: StorageRepository = Depends(get_storage_repo),
+    network_repo: NetworkRepository = Depends(get_network_repo),
+    topology_repo: TopologyRepository = Depends(get_topology_repo),
+) -> TopologyService:
+    return TopologyService(
+        connection_repo=connection_repo,
+        server_repo=server_repo,
+        vm_repo=vm_repo,
+        storage_repo=storage_repo,
+        network_repo=network_repo,
+        topology_repo=topology_repo,
+    )
+
+
 def get_telemetry_service(
     connection_repo: ConnectionRepository = Depends(get_connection_repo),
     monitoring_repo: MonitoringRepository = Depends(get_monitoring_repo),
@@ -148,6 +225,8 @@ def get_telemetry_service(
     storage_repo: StorageRepository = Depends(get_storage_repo),
     alert_repo: AlertRepository = Depends(get_alert_repo),
     network_repo: NetworkRepository = Depends(get_network_repo),
+    topology_repo: TopologyRepository = Depends(get_topology_repo),
+    settings_repo: SettingsRepository = Depends(get_settings_repo),
 ) -> TelemetryIngestionService:
     return TelemetryIngestionService(
         connection_repo=connection_repo,
@@ -157,6 +236,8 @@ def get_telemetry_service(
         storage_repo=storage_repo,
         alert_repo=alert_repo,
         network_repo=network_repo,
+        topology_repo=topology_repo,
+        settings_repo=settings_repo,
     )
 
 

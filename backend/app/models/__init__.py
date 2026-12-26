@@ -12,6 +12,9 @@ from app.models.monitoring import MetricSample
 from app.models.inventory import InventoryItem, InventoryCategory, InventoryStatus
 from app.models.connection import InfrastructureConnection, ProviderType, ConnectionStatus
 from app.models.worker_lease import WorkerLease
+from app.models.setting import WorkspaceSetting
+from app.models.report import ReportSchedule
+from app.models.topology import ResourceLink
 
 __all__ = [
     "Base",
@@ -36,4 +39,7 @@ __all__ = [
     "ProviderType",
     "ConnectionStatus",
     "WorkerLease",
+    "WorkspaceSetting",
+    "ReportSchedule",
+    "ResourceLink",
 ]

@@ -24,6 +24,7 @@ from app.repositories.server import ServerRepository
 from app.repositories.storage import StorageRepository
 from app.repositories.vm import VMRepository
 from app.repositories.worker_lease import WorkerLeaseRepository
+from app.services.setting_service import SettingsRepository, SettingsService
 from app.services.telemetry_service import TelemetryIngestionService
 
 logging.basicConfig(
@@ -132,6 +133,18 @@ class TelemetryWorker:
                 strg_repo = StorageRepository(session)
                 net_repo = NetworkRepository(session)
                 alt_repo = AlertRepository(session)
+                settings_repo = SettingsRepository(session)
+
+                thresholds = settings.alert_thresholds
+                retention_days = settings.telemetry_retention_days
+                sim_enabled = settings.simulation_enabled
+                try:
+                    overrides = await SettingsService(settings_repo).get_runtime_overrides()
+                    thresholds = overrides["thresholds"]  # type: ignore[assignment]
+                    retention_days = int(overrides["retention_days"])  # type: ignore[arg-type]
+                    sim_enabled = bool(overrides["simulation_enabled"])
+                except Exception:
+                    pass
 
                 service = TelemetryIngestionService(
                     connection_repo=conn_repo,
@@ -141,16 +154,17 @@ class TelemetryWorker:
                     storage_repo=strg_repo,
                     alert_repo=alt_repo,
                     network_repo=net_repo,
-                    thresholds=settings.alert_thresholds,
+                    thresholds=thresholds,
+                    settings_repo=settings_repo,
                 )
 
                 connections = await conn_repo.list_enabled()
                 if not connections:
                     logger.debug("No enabled infrastructure connections configured.")
-                    pruned = await mon_repo.prune_older_than(settings.telemetry_retention_days)
+                    pruned = await mon_repo.prune_older_than(retention_days)
                     if pruned > 0:
                         logger.info(
-                            f"Pruned {pruned} expired metric sample(s) older than {settings.telemetry_retention_days} days."
+                            f"Pruned {pruned} expired metric sample(s) older than {retention_days} days."
                         )
                     await session.commit()
                     return 0
@@ -162,8 +176,8 @@ class TelemetryWorker:
                     if lease_lost.is_set():
                         logger.error("Aborting remaining connections because worker lease was lost.")
                         break
-                    if conn.provider_type == "mock" and not settings.simulation_enabled:
-                        logger.debug(f"[{conn.connection_id}] Skipping mock connection because SIMULATION_ENABLED=false.")
+                    if conn.provider_type == "mock" and not sim_enabled:
+                        logger.debug(f"[{conn.connection_id}] Skipping mock connection because simulation_enabled=false.")
                         continue
 
                     try:
@@ -192,10 +206,10 @@ class TelemetryWorker:
                 # Prune expired telemetry samples safely (never touches inventory/users)
                 if not lease_lost.is_set():
                     try:
-                        pruned = await mon_repo.prune_older_than(settings.telemetry_retention_days)
+                        pruned = await mon_repo.prune_older_than(retention_days)
                         if pruned > 0:
                             logger.info(
-                                f"Pruned {pruned} expired metric sample(s) older than {settings.telemetry_retention_days} days."
+                                f"Pruned {pruned} expired metric sample(s) older than {retention_days} days."
                             )
                         await session.commit()
                     except Exception as e:

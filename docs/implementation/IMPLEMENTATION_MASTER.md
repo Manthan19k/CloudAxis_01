@@ -3,10 +3,10 @@
 **Platform:** CloudAxis — Enterprise Infrastructure Intelligence Platform  
 **Repository:** `https://github.com/Manthan19k/CloudAxis_01`  
 **Current Branch:** `main`  
-**Latest Confirmed Commit:** `7683090` (`docs: establish permanent implementation tracking system`)  
-**Latest Completed Phase:** Phase 8 — Reliable Simulation & Infrastructure Intelligence (**Implemented in uncommitted working tree; not yet committed/pushed**)  
-**Next Planned Phase:** Phase 9 — Live vSphere Performance Counters, Streaming & Multi-Cloud Adapters (`PLANNED / NOT STARTED`)  
-**Last Verified Update:** 2026-12-05 (Phase 8 Completion & Verification)
+**Latest Confirmed Commit:** `9d909f8` (`Merge remote-tracking branch 'origin/main'`, incorporating `7069191` Phase 8 & `7508ba2` README update)  
+**Latest Completed Phase:** Phase 9 — Live Infrastructure Integration & Advanced Monitoring (`IMPLEMENTED — Mock/SQLite Verified; Uncommitted Working Tree atop 9d909f8`)  
+**Current Active Phase:** Phase 9 — Implementation Complete (Awaiting User Commit/Push Approval & Optional External vCenter/PostgreSQL Validation)  
+**Last Verified Update:** 2026-12-06 (Phase 9 Full-Stack Implementation)
 
 ---
 
@@ -26,9 +26,9 @@ CloudAxis is a full-stack enterprise infrastructure monitoring, inventory, and t
 | Layer | Technologies | Verification Status |
 |---|---|---|
 | **Frontend** | React 19, TypeScript 5.8, Vite 8, Tailwind CSS 4, TanStack Router, TanStack Query, Radix UI, Recharts, Lucide React, Sonner | Implemented and verified |
-| **Backend API** | Python 3.13, FastAPI, Pydantic v2 / `pydantic-settings`, Uvicorn, `httpx`, `cryptography` (Fernet), `PyJWT` / `bcrypt` | Implemented and verified |
-| **ORM & Migrations** | SQLAlchemy 2 Async (`aiosqlite` for local dev, `asyncpg` configured for PostgreSQL), Alembic | Implemented and verified (SQLite); PostgreSQL 15+ configured/documented (**Not verified against live PostgreSQL**) |
-| **Testing** | Backend: `unittest` + `IsolatedAsyncioTestCase` + ASGI `AsyncClient` (`backend/run_tests.py`)<br>Frontend: Node native `--experimental-strip-types --test` (`tests/**/*.test.ts`), `tsc --noEmit`, `vite build` | Implemented and verified post-Phase 8 audit remediation (**60/60** backend tests, **42/42** frontend tests, `tsc`, `vite build` passing) |
+| **Backend API** | Python 3.13, FastAPI, Pydantic v2 / `pydantic-settings`, Uvicorn, `httpx`, `websockets`, `cryptography` (Fernet), `PyJWT` / `bcrypt` | Implemented and verified |
+| **ORM & Migrations** | SQLAlchemy 2 Async (`aiosqlite` for local dev, `asyncpg` normalized in `database.py` & `alembic/env.py` for PostgreSQL), Alembic (`001`–`003`) | Implemented and verified (SQLite); PostgreSQL 15+ portability fixes verified locally (**Live PostgreSQL 15+ execution pending `TEST_POSTGRES_URL`**) |
+| **Testing** | Backend: `unittest` + `IsolatedAsyncioTestCase` + ASGI `AsyncClient` (`backend/run_tests.py`)<br>Frontend: Node native `--experimental-strip-types --test` (`tests/**/*.test.ts`), `tsc --noEmit`, `vite build` | Implemented and verified at Phase 9 completion (**77 passed, 1 skipped [unconfigured live PostgreSQL], 0 failures** across 78 backend tests; **48/48** frontend tests; `0` TS errors; `vite build` exit 0; historical Phase 8 baseline was 60/60 backend & 42/42 frontend) |
 
 ---
 
@@ -48,21 +48,22 @@ CloudAxis_01/
 │   │   ├── env.py                        # Async Alembic runner (honors sqlalchemy.url override)
 │   │   └── versions/
 │   │       ├── 001_initial_phase7_baseline.py
-│   │       └── 002_phase8_schema_updates.py
+│   │       ├── 002_phase8_schema_updates.py
+│   │       └── 003_phase9_features.py
 │   ├── run_tests.py                      # Isolated in-memory test runner + DB guard
 │   ├── run_worker.py                     # CLI entrypoint for TelemetryWorker
-│   ├── cloudaxis.db                      # Local SQLite dev DB (migrated to 002_phase8_updates)
+│   ├── cloudaxis.db                      # Local SQLite dev DB (untouched at 002_phase8_updates during Phase 9; 003 verified via isolated migration suite)
 │   ├── app/
-│   │   ├── main.py                       # FastAPI entrypoint, CORS, logging middleware, cold-start simulation sync, routers
+│   │   ├── main.py                       # FastAPI entrypoint, CORS, logging middleware, telemetry_relay, cold-start sync, routers
 │   │   ├── dependencies.py               # DI factories + RBAC dependencies
-│   │   ├── core/                         # config.py, database.py, schema_migration.py, source_filter.py, security.py, exceptions.py, logging.py
-│   │   ├── models/                       # 12 SQLAlchemy ORM models (+ worker_leases)
+│   │   ├── core/                         # config.py, database.py, events.py, schema_migration.py, source_filter.py, security.py, exceptions.py, logging.py
+│   │   ├── models/                       # 15 SQLAlchemy ORM models (+ workspace_settings, report_schedules, resource_links)
 │   │   ├── schemas/                      # Pydantic v2 DTOs (camelCase aliases)
-│   │   ├── repositories/                 # Async data access layer (+ WorkerLeaseRepository)
-│   │   ├── services/                     # Business logic + TelemetryIngestionService + SeedService
-│   │   ├── api/                          # FastAPI v1 route handlers (sourceMode-filtered) + /health probes
-│   │   ├── integrations/                 # Provider abstraction, Registry + Fernet, dynamic Mock, VMware REST
-│   │   └── workers/                      # telemetry_worker.py daemon (lease lock, heartbeat renewal, pruning)
+│   │   ├── repositories/                 # Async data access layer (+ SettingsRepository, ReportScheduleRepository, TopologyRepository)
+│   │   ├── services/                     # Business logic + TelemetryIngestionService + SeedService + ReportService + SettingsService + TopologyService + WsTicketService
+│   │   ├── api/                          # FastAPI v1 route handlers (+ ws, reports, settings, topology, /auth/ws-ticket)
+│   │   ├── integrations/                 # Provider abstraction, Registry + Fernet, dynamic Mock, VMware REST + PerfManager
+│   │   └── workers/                      # telemetry_worker.py daemon (lease lock, heartbeat renewal, dynamic settings, pruning)
 │   └── tests/                            # Backend unit & integration test suites
 ├── src/
 │   ├── lib/
@@ -87,7 +88,7 @@ CloudAxis_01/
 
 ## 4. Database Architecture
 
-### Target ORM Schema (12 App Tables + `alembic_version` in `002_phase8_updates`)
+### Target ORM Schema (15 App Tables + `alembic_version` in `003_phase9_features`)
 1. `roles` — RBAC role definitions (`admin`, `engineer`, `manager`, `viewer`)
 2. `users` — User accounts (`role_id` FK -> `roles.id`, `is_active`, `is_verified`, bcrypt `hashed_password`)
 3. `refresh_tokens` — Hashed refresh tokens (`user_id` FK -> `users.id`, `ondelete="CASCADE"`)
@@ -100,6 +101,11 @@ CloudAxis_01/
 10. `inventory_items` — Tracked hardware/software assets (`inv_id`, `connection_id`, `provider`)
 11. `infrastructure_connections` — External provider endpoints (`connection_id`, `provider_type`, `endpoint`, `port`, `username`, `password_encrypted`, `verify_ssl`, `enabled`, `status` [`configured`/`testing`/`connected`/`disconnected`/`disabled`/`degraded`/`error`], `last_sync_at`, `last_error`, `last_error_at`)
 12. `worker_leases` — Atomic worker lease table (`worker_name`, `owner_id`, `pid`, `acquired_at`, `expires_at`)
+13. `workspace_settings` — Admin-managed workspace config, runtime alert thresholds, collection cadence, retention days, security toggles, and encrypted SMTP credentials
+14. `report_schedules` — Persisted operational report generation schedules (`schedule_id`, `template_key`, `format`, `cadence`, `source_mode`)
+15. `resource_links` — Persisted relational topology edges (`host_mounts_datastore`, `vm_uses_datastore`, `host_uplink_network`, `vm_runs_on_host`)
+
+> **Database Note:** Local `backend/cloudaxis.db` was preserved completely untouched during Phase 9 (`724,992` bytes at `002_phase8_updates`). Run `alembic upgrade head` inside `backend/` after backing up `cloudaxis.db` to apply `003_phase9_features` cleanly before launching interactive Settings/Reports/Topology queries against that SQLite file.
 
 ### Current Local `backend/cloudaxis.db` State (Verified 2026-12-06 Post-Audit Remediation)
 - **Schema Synchronized (`002_phase8_updates`):** `backend/app/core/schema_migration.py` safely aligned the legacy 10-table SQLite file to Phase 7 and ran Alembic upgrade to `002_phase8_updates` (13 tables total including `alembic_version`, 77 indexes).
@@ -130,14 +136,13 @@ CloudAxis_01/
 - Endpoint URL validation (`validate_safe_endpoint`) applies identically on both `ConnectionCreate` and `ConnectionUpdate`, blocking link-local / metadata ranges (`169.254.0.0/16`, `fe80::/10`, cloud metadata hosts), embedded `@` userinfo, and non-HTTP/HTTPS schemes while permitting internal RFC 1918 enterprise vCenter hosts.
 
 ### VMware vSphere Adapter (`backend/app/integrations/vmware/`)
-- Uses `httpx.AsyncClient` against vSphere REST APIs:
-  - `POST /api/session` & `DELETE /api/session` (`vmware-api-session-id` header)
-  - `GET /api/vcenter/host`
-  - `GET /api/vcenter/vm`
-  - `GET /api/vcenter/datastore`
-- **Read-Only Guarantee:** `_request()` explicitly raises `ValueError` for any HTTP method other than `GET` or `HEAD`. No VM power, snapshot, host, storage, or network mutation endpoints exist.
-- **Live Compute Metric Gap:** `/api/vcenter/host` and `/api/vcenter/vm` return configuration/inventory summaries, not live CPU/memory utilization percentages. On a live vCenter Server, `VMwareProvider.collect_metrics()` can only compute real `storage_utilization` from datastore `capacity`/`free_space`; host/VM compute counters require vSphere Performance Manager (`PerfManager`/SOAP or vCenter stats APIs, planned for Phase 9).
-- **Hardware Verification:** **Blocked by unavailable hardware** — verified only against mocked `httpx` responses, never against a live vCenter appliance.
+- Uses `httpx.AsyncClient` against vSphere REST APIs (`client.py`):
+  - `POST /api/session` & `DELETE /api/session` (`vmware-api-session-id` header, `urlparse`-safe URL normalization)
+  - `GET /api/vcenter/host`, `GET /api/vcenter/vm`, `GET /api/vcenter/vm/{vm}`, `GET /api/vcenter/vm/{vm}/guest/identity`, `GET /api/vcenter/datastore`, `GET /api/vcenter/datastore/{ds}`, `GET /api/vcenter/network`
+- Integrates read-only `VMwarePerfCollector` (`perf.py`) against `/sdk` (`PropertyCollector` & `PerformanceManager.QueryPerf`) strictly allowlisting read-only SOAP methods (`RetrieveServiceContent`, `Login`, `Logout`, `RetrievePropertiesEx`, `QueryPerfCounterByLevel`, `QueryPerf`) with XXE/DOCTYPE rejection.
+- **Read-Only Guarantee:** `VMwareClient._request()` enforces `GET`/`HEAD` only; `VMwarePerfCollector._soap_call()` rejects all non-allowlisted / write / power SOAP operations.
+- **Truthful Telemetry Policy:** Collects real `cpu_utilization`, `memory_utilization`, `network_throughput`, `disk_activity`, and `storage_utilization` counters; omits or returns `None` when counters report `-1` / unsupported or `/sdk` is unavailable without ever fabricating missing metrics.
+- **Hardware Verification:** **Blocked by unavailable hardware** — verified via mocked REST & SOAP/PerfManager test suites (`test_vmware_perf.py`), pending live vCenter Server testing.
 
 ### Mock Provider & Simulation Cold-Start (`backend/app/integrations/mock.py`, `seed_service.py`)
 - Dynamically generates time/step-varying correlated profiles for hosts (`host-101..103`), VMs (`vm-201..206`), datastores (`ds-301..302`), and network devices (`net-401..402`), emitting bounded `cpu_utilization`, `memory_utilization`, `storage_utilization` (`%`), and `network_throughput` (`Gbps`) with periodic spike/recovery cycles (`vm-204` at `step % 12`). Supports `deterministic=True` and explicit `simulation_step` overrides for repeatable unit tests (historical Phase 7 behavior was static constants).
@@ -167,8 +172,8 @@ CloudAxis_01/
 | **Phase 5** | `39f199b` | Auth hardening, backend & frontend RBAC, Roles management page | Completed (Historical) |
 | **Phase 6** | `e15690a` | Structured logging, `/health` & `/health/db` probes, monitoring 15m freshness, initial test harnesses | Completed (Historical) |
 | **Phase 7** | `b4430b4` | Provider abstraction, VMware REST client, Mock provider, Fernet encryption, Connections CRUD/test/sync, Telemetry ingestion & worker, Alembic baseline, Connections UI, live `analytics.tsx` timeline | Completed (**Live vCenter unverified**) |
-| **Phase 8** | Uncommitted working tree | Safe SQLite migration (`002_phase8_updates`), dynamic correlated `MockInfrastructureProvider`, backend `sourceMode` filtering (`simulation`/`live`/`all`), worker lease + retention + validated alert gate, multi-connection identity isolation, real `DashboardService` health & forecast, full frontend `mock-data.ts` removal, Connections Edit/Toggle UI, link-local SSRF & `CREDENTIALS_SECRET_KEY` | Implemented & verified against SQLite/in-memory/Node test suites (**Live vCenter & live PostgreSQL unverified**) |
-| **Phase 9** | — | Live vSphere Performance Counters, Streaming & Multi-Cloud Adapters | **`PLANNED / NOT STARTED`** |
+| **Phase 8** | `7069191` (merged `9d909f8`) | Safe SQLite migration (`002_phase8_updates`), dynamic correlated `MockInfrastructureProvider`, idempotent cold-start sync, `sourceMode` filtering (`simulation`/`live`/`all`), worker lease heartbeat + retention + validated alert gate, multi-connection identity isolation, real `DashboardService` health & forecast, full UI `mock-data.ts` removal, Connections Edit/Toggle UI, link-local SSRF & `CREDENTIALS_SECRET_KEY` | Completed, verified & pushed (**Live vCenter & live PostgreSQL unverified**) |
+| **Phase 9** | Uncommitted | Live vSphere REST detail/network + `PerfManager` counters, PostgreSQL URL/savepoint/`TIMESTAMPTZ` fixes (`alembic/env.py`, `WorkerLeaseRepository`, `SeedService`), Alembic `003_phase9_features`, authenticated WebSocket telemetry (`/ws/telemetry` + `/auth/ws-ticket` + `useTelemetryStream`), persisted Reports (`CSV`/`JSON`/printable + schedules), Admin Settings (`workspace_settings` + encrypted SMTP password + dynamic worker reload), and relational Infrastructure Map topology (`resource_links` + `/topology`) | Implemented & locally verified (**Live vCenter & live PostgreSQL unverified**) |
 | **Phase 10** | — | Enterprise Scale, Predictive Intelligence & Alert Delivery | **`PLANNED / NOT STARTED`** |
 
 ---
@@ -177,30 +182,29 @@ CloudAxis_01/
 
 | Capability / Component | Classification | Notes |
 |---|---|---|
-| Auth, JWT refresh, RBAC guards, Roles & Users management | **Implemented and verified** | Covered by verified suites: backend (**60/60 passed**), frontend (**42/42 passed**), TypeScript (`0` errors), and Vite production build (successful). |
-| Health probes (`/health`, `/health/db`) & structured logging | **Implemented and verified** | Verified against both in-memory tests and migrated `backend/cloudaxis.db`. |
-| Provider abstraction (`BaseInfrastructureProvider`, `ProviderRegistry`) | **Implemented and verified** | Dynamic & deterministic `MockInfrastructureProvider`, `NetworkDevice` discovery, `CREDENTIALS_SECRET_KEY` with legacy fallback. |
-| Connection CRUD (`PUT`/`POST`/`DELETE`/`/test`/`/sync`), Edit & Enable/Disable UI | **Implemented and verified** | Pagination `total` fixed; SSRF link-local/metadata blocking on create & update; 6 connection states rendered in UI. |
-| Source Mode isolation (`Simulation` / `Live` / `All Sources`) | **Implemented and verified** | Global header switcher (`SIMULATED` default), API `sourceMode` / `provider` filtering across all resource & monitoring endpoints, honest empty states in `LIVE` mode. |
-| Dynamic Simulation Engine (`MockInfrastructureProvider`) & Worker hardening | **Implemented and verified** | Correlated VM/Host/Datastore/Network trajectories with periodic spike/recovery; `WorkerLeaseRepository` mutual exclusion; telemetry retention pruning; validated-only `evaluate_alerts()`. |
-| UI mock-data removal & Real `DashboardService` health/forecast | **Implemented and verified** | Zero `mock-data.ts` imports in `src/`; real DB health breakdown & forecast (`Insufficient historical data` when empty); `monitoring.tsx` renders all 4 real metric streams. |
-| VMware vSphere inventory discovery (`host`, `vm`, `datastore`) & read-only guard | **Implemented but not hardware-verified** | Verified with mocked `httpx`; **Blocked by unavailable hardware** for live vCenter verification. |
-| VMware vSphere live CPU/Memory performance telemetry | **Not implemented** | REST summary endpoints do not return utilization counters; PerfManager integration planned for Phase 9. |
-| Operational Reports (`reports.tsx`) & Settings persistence (`settings.tsx`) | **Not implemented** | UI shells showing toast confirmations only (dark/light/system theme functional). |
-| Multi-cloud (AWS/Azure/GCP), WebSockets, Email/SMS alerts, Live PostgreSQL deployment | **Not implemented** | Planned in Phases 9–10; PostgreSQL 15+ dialect configured but **not verified** against a live PostgreSQL instance. |
+| Auth, JWT refresh, WS single-use tickets, RBAC guards, Roles & Users | **Implemented and verified** | `/api/v1/auth/ws-ticket` issues 30s single-use opaque tickets; strict role matrix enforced across all routes. |
+| Health probes (`/health`, `/health/db`) & structured logging | **Implemented and verified** | Verified against in-memory tests and SQLite; PostgreSQL dialect normalized cleanly. |
+| Provider abstraction (`BaseInfrastructureProvider`, `ProviderRegistry`) | **Implemented and verified** | Dynamic `MockInfrastructureProvider`, `NetworkDevice` discovery, `CREDENTIALS_SECRET_KEY` with legacy fallback. |
+| Real-time WebSocket Telemetry (`WS /api/v1/ws/telemetry` + HTTP fallback) | **Implemented and verified** | Bounded `asyncio.Queue(100)`, `sourceMode` filtering, `25s` keepalive, cross-process worker cursor relay, automatic HTTP polling fallback. |
+| Operational Reports (`reports.tsx`, `/api/v1/reports/*`) | **Implemented and verified** | Real DB reports scoped by `sourceMode` & date filters, CSV formula-injection neutralization, JSON export, print view, persisted `report_schedules`, Admin-only `security_audit`. |
+| Admin Workspace Settings (`settings.tsx`, `/api/v1/settings/`) | **Implemented and verified** | Admin-only persistence in `workspace_settings`, Fernet-encrypted SMTP secret (`hasSmtpPassword` masking), live dynamic reload of thresholds/retention/simulation state. |
+| Infrastructure Topology (`infrastructure.map.tsx`, `/api/v1/topology/`) | **Implemented and verified** | Persisted `resource_links` edges (`vm_runs_on_host`, `vm_uses_datastore`, `host_mounts_datastore`, `host_uplink_network`), interactive dependency inspector. |
+| VMware vSphere REST Enrichment + PerfManager + Network Discovery | **Implemented (Mock-verified; live hardware blocked)** | Verified with mocked REST + SOAP XML fixtures (`test_vmware_perf.py`); live vCenter 7/8 hardware validation **Blocked by unavailable hardware**. |
+| PostgreSQL 15+ Portability & `asyncpg` Migration Compatibility | **Implemented (SQLite/Static verified; live PG blocked)** | Normalized `alembic/env.py`, savepoint `WorkerLeaseRepository`, UTC `SeedService` dates, `003_phase9_features` upgrade/downgrade tested; live PostgreSQL validation awaits `TEST_POSTGRES_URL`. |
+| Multi-cloud (AWS/Azure/GCP), Email/Slack/SMS delivery, TimescaleDB | **Not implemented** | Scheduled for Phase 10. |
 
 ---
 
 ## 10. Known Remaining Limitations
 
-1. **Live VMware vCenter hardware unverified:** `VMwareClient` / `VMwareProvider` remains tested solely against mocked HTTP responses; live CPU/memory PerfManager counters remain scheduled for Phase 9.
-2. **Live PostgreSQL unverified:** Alembic revisions (`001_phase7_baseline`, `002_phase8_updates`) and async SQLAlchemy queries have been tested against SQLite; live PostgreSQL deployment remains untested in this environment.
-3. **Monitoring window & simulation cold-start behavior:** Legacy `seed` metrics retain historical timestamps (correctly flagged as `Stale`), whereas on cold-start `CONN-SIM-001` starts as `configured` (`last_sync_at=None`) and `SeedService.ensure_initial_simulation_sync()` executes a single idempotent initial sync only when `SIMULATION_ENABLED=true`, `CONN-SIM-001` is enabled, and `last_sync_at` is `None` (transitioning `CONN-SIM-001` to `connected` with fresh `mock` telemetry, while subsequent startups skip sync once `last_sync_at` is populated); `reports.tsx` and `settings.tsx` backend persistence remain unimplemented.
+1. **Live VMware vCenter hardware unverified:** `VMwareClient`, `VMwarePerfCollector`, and `VMwareProvider` are thoroughly verified against mocked HTTP & SOAP XML responses (`test_vmware_perf.py`); live execution against physical/virtual vCenter 7.0+/8.0+ hardware remains **Blocked by unavailable hardware**.
+2. **Live PostgreSQL unverified:** `postgresql+asyncpg://` normalization, savepoint lease handling, timezone-aware timestamps, and `001`–`003` migrations are implemented and tested locally, while live PostgreSQL 15+ validation awaits `TEST_POSTGRES_URL`.
+3. **Local `backend/cloudaxis.db` Migration Pending Operator Execution:** `backend/cloudaxis.db` was preserved untouched during Phase 9 (`002_phase8_updates`). Run `cd backend && alembic upgrade head` after backup before using Phase 9 Settings/Reports/Topology tables interactively against that file.
 
 ---
 
 ## 11. Future Roadmap
 
-- **Phase 8 (`PHASE_08_PLAN.md` — `COMPLETED / UNCOMMITTED WORKING TREE`):** Safe local DB migration (`002_phase8_updates`), dynamic correlated simulation engine + idempotent cold-start sync, Simulation/Live/All Sources mode & consistent `source_filter.py` provider filtering, full removal of active `mock-data.ts` imports, real dashboard/storage/monitoring calculations + loading/error/empty/stale UI states, multi-connection identity scoping, Connections edit/enable UI, `CREDENTIALS_SECRET_KEY`, link-local SSRF blocking on create & update, and worker lease heartbeat renewal + pruning.
-- **Phase 9 (`PHASE_09_PLAN.md` — `PLANNED / NOT STARTED`):** Live VMware Performance Manager compute metrics, WebSocket real-time streaming, live hardware vCenter verification, AWS/Azure/GCP/Proxmox provider adapters, real Reports export & persisted Settings API.
+- **Phase 8 (`PHASE_08_PLAN.md` — `COMPLETED / MERGED AT 9d909f8`):** Safe local DB migration (`002_phase8_updates`), dynamic correlated simulation engine + idempotent cold-start sync, Simulation/Live/All Sources mode & consistent `source_filter.py` provider filtering, full removal of active `mock-data.ts` imports, real dashboard/storage/monitoring calculations + loading/error/empty/stale UI states, multi-connection identity scoping, Connections edit/enable UI, `CREDENTIALS_SECRET_KEY`, link-local SSRF blocking on create & update, and worker lease heartbeat renewal + pruning.
+- **Phase 9 (`PHASE_09_PLAN.md` — `IMPLEMENTED / MOCK & SQLITE VERIFIED`):** Live VMware Performance Manager compute metrics (`cpu.usage.average`, `mem.usage.average`, `net.usage.average`, `disk.usage.average`), REST detail/guest/network enrichment, PostgreSQL driver/savepoint/TIMESTAMPTZ hardening, Alembic `003_phase9_features`, authenticated WebSocket telemetry streaming (`/ws/telemetry` + `/auth/ws-ticket` + `useTelemetryStream`), persisted Reports (`CSV`/`JSON`/printable + schedules), Admin Settings (`workspace_settings` + encrypted SMTP password + dynamic worker reload), and relational Infrastructure Map topology (`resource_links` + `/topology`). Live vCenter hardware & live PostgreSQL 15+ validation remain externally pending.
 - **Phase 10 (`PHASE_10_PLAN.md` — `PLANNED / NOT STARTED`):** PostgreSQL 15+ / TimescaleDB validation, Email/Slack/SMS alert delivery, LLM-backed AI assistant & advanced predictive forecasting, multi-node cluster scheduling verification, and cloud deployment validation.
